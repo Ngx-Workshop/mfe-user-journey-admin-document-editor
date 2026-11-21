@@ -25,4 +25,4 @@ Follow the local [workflow](../.specify/README.md).
 | 019 Workshop level | Implemented and locally verified | [Spec](019-workshop-level/spec.md), [plan](019-workshop-level/plan.md), [tasks](019-workshop-level/tasks.md), [handoff](019-workshop-level/handoff.md) |
 | 020 Design system | Complete; hosted desktop/mobile verified | [Spec](020-design-system/spec.md), [plan](020-design-system/plan.md), [tasks](020-design-system/tasks.md), [handoff](020-design-system/handoff.md) |
 
-- [021-static-deployment-cleanup](021-static-deployment-cleanup/spec.md): Static deployment cleanup; helper verified, Actions rollout pending.
+- [021-static-deployment-cleanup](021-static-deployment-cleanup/spec.md): Static deployment cleanup; helper tests, Actions rollout and live Nginx entrypoints verified.
