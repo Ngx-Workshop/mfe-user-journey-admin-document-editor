@@ -91,7 +91,7 @@ module.exports = withModuleFederationPlugin({
     '@tmdjr/ngx-editor-js2': {
       singleton: true,
       strictVersion: true,
-      requiredVersion: '21.0.9',
+      requiredVersion: '21.0.11',
     },
 
     '@tmdjr/ngx-shared-headers': {
