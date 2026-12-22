@@ -149,6 +149,15 @@ export class DocumentApiService {
     );
   }
 
+  updateReference(
+    reference: AddWorkshopReferenceDto & { _id: string }
+  ) {
+    return this.apiCall<WorkshopDto>(
+      '/navigation/page/update-reference',
+      reference
+    );
+  }
+
   deletePage(page: DeletePageParamsDto) {
     return this.apiCall<DeleteResultDto>(
       '/navigation/page/delete-page-and-update-workshop',

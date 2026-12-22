@@ -1,13 +1,8 @@
 import { ChangeDetectionStrategy } from '@angular/core';
-import {
-  Component,
-  computed,
-  DestroyRef,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormBuilder, Validators } from '@angular/forms';
+import { WorkshopDto } from '@tmdjr/document-contracts';
+import { FormBuilder, FormControl, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   catchError,
@@ -36,6 +31,10 @@ import { WorkshopFormComponent } from './workshop-form.component';
     [workshopLoaded]="workshopLoaded()"
     [saved]="saved()"
     [form]="form"
+    [firstTitle]="firstTitle"
+    [section]="sectionTitle()"
+    [retryTitle]="!!renamePending()"
+    (rename)="renameFirst()"
     (save)="save()"
     (retryWorkshop)="retryWorkshop()"
     (returnToWorkshops)="returnToWorkshops()"
@@ -52,6 +51,12 @@ export class CreateWorkshopComponent {
   private readonly sectionId = signal('');
   private readonly workshopId = signal<string | null>(null);
   private readonly sortId = signal(0);
+  readonly firstTitle = new FormControl('Getting started', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.pattern(/\S/)],
+  });
+  readonly renamePending = signal<WorkshopDto | null>(null);
+  readonly sectionTitle = signal('');
   readonly editing = computed(() => this.workshopId() !== null);
   readonly loadingWorkshop = signal(false);
   readonly workshopLoaded = signal(false);
@@ -64,25 +69,19 @@ export class CreateWorkshopComponent {
     thumbnail: [''],
     level: [
       1,
-      [
-        Validators.required,
-        Validators.min(1),
-        Validators.max(20),
-        Validators.pattern(/^\d+$/),
-      ],
+      [Validators.required, Validators.min(1), Validators.max(20), Validators.pattern(/^\d+$/)],
     ],
   });
 
   constructor() {
-    combineLatest([
-      this.route.paramMap,
-      this.workshopReload.pipe(startWith(undefined)),
-    ])
+    combineLatest([this.route.paramMap, this.workshopReload.pipe(startWith(undefined))])
       .pipe(
         switchMap(([params]) => {
           const sectionId = params.get('section') ?? '';
           const workshopId = params.get('workshopId');
           this.sectionId.set(sectionId);
+          this.firstTitle.reset();
+          this.renamePending.set(null);
           this.workshopId.set(workshopId);
           this.workshopLoaded.set(false);
           this.saved.set(false);
@@ -94,25 +93,20 @@ export class CreateWorkshopComponent {
             level: 1,
           });
           this.form.controls.thumbnail.setValidators(
-            workshopId === null
-              ? []
-              : [Validators.required, Validators.pattern(/\S/)]
+            workshopId === null ? [] : [Validators.required, Validators.pattern(/\S/)]
           );
           this.form.controls.thumbnail.updateValueAndValidity();
           this.loadingWorkshop.set(true);
           return this.navigation.getSections().pipe(
             take(1),
             switchMap((sections) => {
-              if (
-                !sections.some((section) => section._id === sectionId)
-              ) {
+              const current = sections.find((section) => section._id === sectionId);
+              this.sectionTitle.set(current?.sectionTitle ?? '');
+              if (!current) {
                 this.error.set('This section no longer exists.');
                 return of(null);
               }
-              return this.navigation.navigateToSection(
-                sectionId,
-                true
-              );
+              return this.navigation.navigateToSection(sectionId, true);
             }),
             catchError((error: { status?: number }) => {
               this.error.set(this.requestError(error, 'load'));
@@ -130,9 +124,7 @@ export class CreateWorkshopComponent {
         if (id !== null) {
           const workshop = workshops.find((item) => item._id === id);
           if (!workshop) {
-            this.error.set(
-              'This workshop no longer exists in this section.'
-            );
+            this.error.set('This workshop no longer exists in this section.');
             return;
           }
           this.form.reset({
@@ -140,9 +132,7 @@ export class CreateWorkshopComponent {
             summary: workshop.summary,
             thumbnail: workshop.thumbnail,
             // Published contracts predate level; legacy responses default to 1.
-            level:
-              (workshop as typeof workshop & { level?: number })
-                .level ?? 1,
+            level: (workshop as typeof workshop & { level?: number }).level ?? 1,
           });
         }
         this.workshopLoaded.set(true);
@@ -156,8 +146,7 @@ export class CreateWorkshopComponent {
   }
 
   setImage(url: string): void {
-    if (this.saving() || this.saved() || !this.workshopLoaded())
-      return;
+    if (this.saving() || this.saved() || !this.workshopLoaded()) return;
     this.form.controls.thumbnail.setValue(url);
     this.form.controls.thumbnail.markAsDirty();
   }
@@ -165,9 +154,7 @@ export class CreateWorkshopComponent {
   save(): void {
     if (this.saving() || this.saved()) return;
     if (!this.workshopLoaded()) {
-      this.error.set(
-        this.error() || 'Load the workshop details before saving.'
-      );
+      this.error.set(this.error() || 'Load the workshop details before saving.');
       return;
     }
     const values = this.form.getRawValue();
@@ -177,6 +164,10 @@ export class CreateWorkshopComponent {
       thumbnail: values.thumbnail.trim(),
       level: values.level,
     });
+    if (!this.editing() && this.firstTitle.invalid) {
+      this.firstTitle.markAsTouched();
+      return;
+    }
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -199,23 +190,72 @@ export class CreateWorkshopComponent {
     request
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.saving.set(false))
+        finalize(() => {
+          if (!this.renamePending()) this.saving.set(false);
+        })
       )
       .subscribe({
         next: ({ success }) => {
           if (!success) {
-            this.error.set(
-              'The server did not confirm the workshop save. Please try again.'
-            );
+            this.error.set('The server did not confirm the workshop save. Please try again.');
             return;
           }
           this.saved.set(true);
           this.saving.set(false);
-          this.returnToWorkshops();
+          if (id !== null) return this.returnToWorkshops();
+          const initial = success.workshopDocuments[0];
+          if (initial && initial.name !== this.firstTitle.value.trim()) {
+            this.renamePending.set(success);
+            this.renameFirst();
+          } else this.openEditor(success);
         },
-        error: (error: { status?: number }) =>
-          this.error.set(this.requestError(error, 'save')),
+        error: (error: { status?: number }) => this.error.set(this.requestError(error, 'save')),
       });
+  }
+
+  renameFirst(): void {
+    const workshop = this.renamePending();
+    if (!workshop || this.saving()) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.editor
+      .editPageName({
+        workshopId: workshop._id,
+        _id: workshop.workshopDocuments[0]._id,
+        name: this.firstTitle.value.trim(),
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.saving.set(false))
+      )
+      .subscribe({
+        next: () => {
+          this.renamePending.set(null);
+          this.saving.set(false);
+          this.openEditor(workshop);
+        },
+        error: () =>
+          this.error.set(
+            'Workshop created. The first lesson still has its default title. Retry the title or return to Workshops.'
+          ),
+      });
+  }
+
+  private openEditor(workshop: WorkshopDto): void {
+    const failed = () =>
+      this.error.set('Workshop saved. Return to Workshops to open it again.');
+    void this.router
+      .navigate(
+        [
+          this.sectionId(),
+          workshop.workshopDocumentGroupId,
+          workshop.workshopDocuments[0]?._id ?? 'create-page',
+        ],
+        { relativeTo: this.route.parent }
+      )
+      .then((ok) => {
+        if (!ok) failed();
+      }, failed);
   }
 
   returnToWorkshops(): void {
@@ -235,10 +275,7 @@ export class CreateWorkshopComponent {
       );
   }
 
-  private requestError(
-    error: { status?: number },
-    action: 'load' | 'save'
-  ): string {
+  private requestError(error: { status?: number }, action: 'load' | 'save'): string {
     if (error.status === 401 || error.status === 403) {
       return 'You need administrator access to create or edit workshops.';
     }
@@ -247,8 +284,6 @@ export class CreateWorkshopComponent {
     }
     return action === 'load'
       ? 'Could not load the workshop details. Please try again.'
-      : `Could not ${
-          this.editing() ? 'save' : 'create'
-        } the workshop. Please try again.`;
+      : `Could not ${this.editing() ? 'save' : 'create'} the workshop. Please try again.`;
   }
 }

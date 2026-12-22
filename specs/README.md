@@ -26,3 +26,5 @@ Follow the local [workflow](../.specify/README.md).
 | 020 Design system | Complete; hosted desktop/mobile verified | [Spec](020-design-system/spec.md), [plan](020-design-system/plan.md), [tasks](020-design-system/tasks.md), [handoff](020-design-system/handoff.md) |
 
 - [021-static-deployment-cleanup](021-static-deployment-cleanup/spec.md): Static deployment cleanup; helper tests, Actions rollout and live Nginx entrypoints verified.
+
+- [022 Workshop authoring](022-workshop-authoring/spec.md) · [Local verification and rollout](022-workshop-authoring/handoff.md)

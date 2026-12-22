@@ -21,6 +21,7 @@ Section rows reflect the published 0.0.33 contracts on
 | POST /navigation/workshop/sort-workshops | UpdateWorkshopDto[] | WorkshopDto[]; response order is not guaranteed | Admin |
 | POST /navigation/page/create-page | CreateWorkshopPageDto with workshopId | Updated WorkshopDto | Admin |
 | POST /navigation/page/delete-page-and-update-workshop | DeletePageParamsDto: _id, workshopId, name | DeleteResultDto | Admin |
+| POST /navigation/page/update-reference | AddWorkshopReferenceDto plus embedded _id | Updated WorkshopDto with the same entry ID, kind and position | Admin |
 | POST /navigation/page/edit-page-name-update-workshop | _id, workshopId, name | Updated WorkshopDto (embedded reference renamed) | Admin |
 | POST /navigation/page/sort-pages | WorkshopPageIdentifierDto[]; workshopId query | One updated WorkshopDto | Admin |
 | GET /workshop/health | none | `{ status: 'All good Maybe....?' }` | Global guards; no public exemption |
@@ -239,3 +240,7 @@ published learner projection only; drafts/archived/unpublished labs are unavaila
 No author versions, hidden tests or reference solutions are fetched. Local code
 edits/reset do not mutate any service. The current API has no learner code-run or
 submit contract; reference-solution admin verification is not a learner runner.
+
+## Changing a linked activity (022)
+
+Deploy service-document with POST /navigation/page/update-reference before this remote. The request includes the Mongo workshopId, embedded entry _id, unchanged kind, name and opaque resourceId. This only changes a lab or assessment reference within the workshop. A mismatched entry returns 404. Renaming alone continues to use the existing name endpoint. Keep using AddWorkshopReferenceDto plus _id until UpdateWorkshopReferenceDto is available in the published package. No data migration is required.

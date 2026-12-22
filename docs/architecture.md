@@ -27,7 +27,7 @@ reuses the same configuration.
 | Navigation state | src/app/features/document-editor/state/navigation.service.ts | Singleton observable selection state, timestamped replay cache, confirmed merges |
 | Commands | src/app/features/document-editor/state/workshops.service.ts | Singleton mutation orchestration, response reconciliation and cache invalidation |
 | Editor state | src/app/features/document-editor/state/editor-state.service.ts | Ordered save queue, latest-failure retry and save notices |
-| Catalog/editor   | src/app/features/document-editor/pages/{sections,workshops,documents}/| Persisted section catalog, workshop cards and editor/paginator          |
+| Catalog/editor   | src/app/features/document-editor/pages/{sections,workshops,documents}/| Persisted section catalog, workshop library, outline and lesson editor          |
 | Workshop authoring | src/app/features/document-editor/pages/workshops/create-workshop.component.ts | Routed create/edit metadata and documents-folder thumbnail picker |
 | Page authoring | src/app/features/document-editor/pages/documents/create-page.component.ts | Routed creation/renaming view model with shared PageFormComponent |
 | Image selection | src/app/features/document-editor/components/document-image-picker/ | Shared image-field action and typed asset-picker dialog |
@@ -40,7 +40,7 @@ reuses the same configuration.
 
 Routes are relative to the shell mount point:
 
-- Empty path: userAuthenticatedGuard, fetchSections resolver and section landing.
+- Empty path: userAuthenticatedGuard, fetchSections resolver and first available workshop library. Use ?manage=1 for section management. An empty catalog opens section management.
 - create-section: dedicated section authoring page, matched before :section.
 - edit-section/:sectionId: the same authoring page, loading via GET and saving
   through PATCH /navigation/section/{id}; matched before :section.
@@ -53,8 +53,7 @@ Routes are relative to the shell mount point:
   dedicated page metadata forms, matched before the generic document ID child.
   The workshop URL uses its slug; mutation bodies use its Mongo ID.
 - :section/:workshopId/:documentId: select workshop by slug and read page by ID.
-- :section/:workshopId also resolves a document although no documentId is supplied;
-  this is a known gap, not a working default-page redirect.
+- :section/:workshopId redirects to the first outline item, or to create-page when empty.
 
 Section links use persisted IDs; catalog artwork comes from each section's
 `headerSvgPath`, with a generic folder icon when no path is configured.
@@ -322,3 +321,11 @@ Section/workshop catalogues use compact rows in bounded NgxPanel layouts, replac
 `components/document-panel.component.ts`, `document-viewport.directive.ts` and `utils/panel-body-viewport.ts` compose public design-system inputs/projection and actual viewport measurements, with observer cleanup. No runtime sibling dependency. EditorJS input/output identity and serialized block data are unchanged; local typography/reading-width rules adapt its semantic content. Static learner-preview JSON/code uses NgxCodeBlock. Galleries/dialogs preserve their data/selection/focus behavior and share the theme. All affected components use OnPush and inline BEM; cohesive metadata templates can modestly exceed the approximate component-length target.
 
 API/state/resolvers/form mapping/auth/assets adapter, route identifiers and federation contracts remain intact. Published remains the inherited static label, not a new lifecycle.
+
+## Workshop authoring (022)
+
+The library uses one searchable, paginated list for both opening and ordering workshops. Reordering uses the full section order and is disabled during search. RecentLessonService stores just workshop and entry IDs per section in session storage and resolves them against the authorized catalog. The section manager remains reachable from the library.
+
+The editor pairs a collapsible outline with the active lesson or linked activity. The shell supplies editable blocks and optional viewerClients via NGX_EDITORJS_OPTIONS. The picker uses the live editor registry. A slash in an empty paragraph opens the picker. The preview query parameter selects the viewer and carries through outline navigation. The remote does not send learner progress or assessment submissions.
+
+The leave guard covers both the editor debounce and the HTTP queue. Failed saves remain in memory with retry and a browser unload warning. A hard reload can still lose pending changes. Opening an unavailable lesson offers a fresh resolve. Metadata changes use the existing creation, rename and sort commands, with separate retries for failed follow-up operations.

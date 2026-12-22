@@ -1,0 +1,11 @@
+# Tasks
+
+- [x] T001 FR-004. Register themes and block viewers in mfe-shell-admin/src/app/app.config.ts.
+- [x] T002 FR-001. Consolidate pages/workshops library and ordering controls under src/app/features/document-editor.
+- [x] T003 FR-002. Update workshop and page forms, position commands and outline.
+- [x] T004 FR-003. Connect pages/documents to editor state, preview, navigation and retry.
+- [x] T005 AC-001 through AC-004. Verify testing/app, builds, layout and handoff after T001–T004.
+
+## Constitution Check
+
+Preserve existing public boundaries and separate local results from live integration.

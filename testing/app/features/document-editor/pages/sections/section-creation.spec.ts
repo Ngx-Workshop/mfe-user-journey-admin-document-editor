@@ -903,22 +903,24 @@ describe('Section authoring', () => {
       );
       expect(
         harness.routeNativeElement
-          ?.querySelector('.workshops__icon i')
+          ?.querySelector('.section-card--active ngx-menu-devicon i')
           ?.classList.contains('devicon-angular-plain')
       ).toBeTrue();
       expect(
         harness.routeNativeElement?.querySelector(
-          '.workshops__image'
+          '.section-card--active img'
         )
       ).toBeNull();
       navigation.addSection({ ...saved, headerSvgPath: imageUrl });
       await harness.fixture.whenStable();
       expect(
-        harness.routeNativeElement?.querySelector('.workshops__icon')
+        harness.routeNativeElement?.querySelector(
+          '.section-card--active ngx-menu-devicon'
+        )
       ).toBeNull();
       expect(
         harness.routeNativeElement
-          ?.querySelector('.workshops__image')
+          ?.querySelector('.section-card--active img')
           ?.getAttribute('src')
       ).toBe(imageUrl);
     });

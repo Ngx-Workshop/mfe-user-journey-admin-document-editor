@@ -1,13 +1,8 @@
 import { ChangeDetectionStrategy } from '@angular/core';
-import {
-  Component,
-  computed,
-  DestroyRef,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormBuilder, Validators } from '@angular/forms';
+import { reorder } from '../../utils/ordering';
+import { FormBuilder, FormControl, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HandsOnLabMongo } from '@tmdjr/coding-labs-contracts';
 import { WorkshopDto } from '@tmdjr/document-contracts';
@@ -34,6 +29,12 @@ import { PageFormComponent } from './page-form.component';
   imports: [PageFormComponent],
   template: `<ngx-page-form
     [form]="form"
+    [workshop]="workshop"
+    [activeId]="returnPageId"
+    [position]="position"
+    [section]="sectionName()"
+    [canRetryPosition]="!!pendingOrder()"
+    (retryPosition)="positionPage()"
     [editing]="editing()"
     [loading]="loading()"
     [loaded]="loaded()"
@@ -58,8 +59,11 @@ export class CreatePageComponent {
   private readonly reload = new Subject<void>();
   private sectionId = '';
   private workshopSlug = '';
-  private workshop: WorkshopDto | null = null;
-  private returnPageId = '';
+  workshop: WorkshopDto | null = null;
+  returnPageId = '';
+  readonly sectionName = signal('');
+  readonly position = new FormControl(0, { nonNullable: true });
+  readonly pendingOrder = signal<WorkshopDto['workshopDocuments'] | null>(null);
   private readonly pageId = signal<string | null>(null);
   readonly editing = computed(() => this.pageId() !== null);
   readonly loading = signal(false);
@@ -67,9 +71,7 @@ export class CreatePageComponent {
   readonly saving = signal(false);
   readonly saved = signal(false);
   readonly error = signal('');
-  readonly selectedAssessmentTest = signal<AssessmentTestDto | null>(
-    null
-  );
+  readonly selectedAssessmentTest = signal<AssessmentTestDto | null>(null);
   readonly selectedCodingLab = signal<HandsOnLabMongo | null>(null);
   readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.pattern(/\S/)]],
@@ -78,6 +80,10 @@ export class CreatePageComponent {
   });
 
   constructor() {
+    this.navigation
+      .getCurrentSection()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((section) => this.sectionName.set(section?.sectionTitle ?? ''));
     this.form.controls.pageType.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
@@ -89,29 +95,21 @@ export class CreatePageComponent {
         this.updateResourceValidation();
       });
     combineLatest([
-      combineLatest(
-        this.route.pathFromRoot.map((route) => route.paramMap)
-      ),
+      combineLatest(this.route.pathFromRoot.map((route) => route.paramMap)),
       this.reload.pipe(startWith(undefined)),
     ])
       .pipe(
         switchMap(([params]) => {
-          this.sectionId =
-            params
-              .find((value) => value.has('section'))
-              ?.get('section') ?? '';
+          this.sectionId = params.find((value) => value.has('section'))?.get('section') ?? '';
           this.workshopSlug =
-            params
-              .find((value) => value.has('workshopId'))
-              ?.get('workshopId') ?? '';
-          this.pageId.set(
-            this.route.snapshot.paramMap.get('documentId')
-          );
+            params.find((value) => value.has('workshopId'))?.get('workshopId') ?? '';
+          this.pageId.set(this.route.snapshot.paramMap.get('documentId'));
           this.returnPageId =
-            this.pageId() ??
-            this.route.snapshot.queryParamMap.get('returnPage') ??
-            '';
+            this.pageId() ?? this.route.snapshot.queryParamMap.get('returnPage') ?? '';
+          this.selectedAssessmentTest.set(null);
+          this.selectedCodingLab.set(null);
           this.workshop = null;
+          this.pendingOrder.set(null);
           this.loaded.set(false);
           this.saved.set(false);
           this.error.set('');
@@ -122,30 +120,25 @@ export class CreatePageComponent {
           });
           this.form.disable({ emitEvent: false });
           this.loading.set(true);
-          return this.navigation
-            .navigateToSection(this.sectionId, true)
-            .pipe(
-              switchMap((workshops) => {
-                const workshop = workshops.find(
-                  (item) =>
-                    item.workshopDocumentGroupId === this.workshopSlug
-                );
-                if (!workshop) {
-                  this.error.set(
-                    'This workshop no longer exists in this section.'
-                  );
-                  return of(null);
-                }
-                return this.navigation
-                  .navigateToWorkshop(this.workshopSlug)
-                  .pipe(map(() => workshop));
-              }),
-              catchError((error: { status?: number }) => {
-                this.error.set(this.requestError(error, 'load'));
+          return this.navigation.navigateToSection(this.sectionId, true).pipe(
+            switchMap((workshops) => {
+              const workshop = workshops.find(
+                (item) => item.workshopDocumentGroupId === this.workshopSlug
+              );
+              if (!workshop) {
+                this.error.set('This workshop no longer exists in this section.');
                 return of(null);
-              }),
-              finalize(() => this.loading.set(false))
-            );
+              }
+              return this.navigation
+                .navigateToWorkshop(this.workshopSlug)
+                .pipe(map(() => workshop));
+            }),
+            catchError((error: { status?: number }) => {
+              this.error.set(this.requestError(error, 'load'));
+              return of(null);
+            }),
+            finalize(() => this.loading.set(false))
+          );
         }),
         takeUntilDestroyed(this.destroyRef)
       )
@@ -153,14 +146,16 @@ export class CreatePageComponent {
         if (!workshop) return;
         this.workshop = workshop;
         const id = this.pageId();
+        this.position.enable();
+        this.position.reset(
+          id
+            ? workshop.workshopDocuments.findIndex((item) => item._id === id)
+            : workshop.workshopDocuments.length
+        );
         if (id !== null) {
-          const page = workshop.workshopDocuments.find(
-            (item) => item._id === id
-          );
+          const page = workshop.workshopDocuments.find((item) => item._id === id);
           if (!page) {
-            this.error.set(
-              'This page no longer exists in this workshop.'
-            );
+            this.error.set('This page no longer exists in this workshop.');
             return;
           }
           this.form.patchValue({
@@ -177,7 +172,6 @@ export class CreatePageComponent {
   selectAssessmentTest(test: AssessmentTestDto): void {
     if (
       !this.loaded() ||
-      this.editing() ||
       this.saving() ||
       this.saved() ||
       this.form.controls.pageType.value !== 'ASSESSMENT_TEST'
@@ -187,13 +181,12 @@ export class CreatePageComponent {
     this.form.controls.resourceId.setValue(test._id);
     this.form.controls.resourceId.markAsDirty();
     const name = this.form.controls.name;
-    if (!name.dirty || !name.value.trim()) name.setValue(test.name);
+    if ((!this.editing() && !name.dirty) || !name.value.trim()) name.setValue(test.name);
   }
 
   selectCodingLab(lab: HandsOnLabMongo): void {
     if (
       !this.loaded() ||
-      this.editing() ||
       this.saving() ||
       this.saved() ||
       this.form.controls.pageType.value !== 'CODING_LAB'
@@ -203,26 +196,21 @@ export class CreatePageComponent {
     this.form.controls.resourceId.setValue(lab._id);
     this.form.controls.resourceId.markAsDirty();
     const name = this.form.controls.name;
-    if (!name.dirty || !name.value.trim()) name.setValue(lab.title);
+    if ((!this.editing() && !name.dirty) || !name.value.trim()) name.setValue(lab.title);
   }
 
   retry(): void {
-    if (!this.loading() && !this.saving() && !this.saved())
-      this.reload.next();
+    if (!this.loading() && !this.saving() && !this.saved()) this.reload.next();
   }
 
   save(): void {
     if (this.saving() || this.saved()) return;
     const workshop = this.workshop;
     if (!this.loaded() || !workshop) {
-      this.error.set(
-        this.error() || 'Load the page details before saving.'
-      );
+      this.error.set(this.error() || 'Load the page details before saving.');
       return;
     }
-    this.form.controls.name.setValue(
-      this.form.controls.name.value.trim()
-    );
+    this.form.controls.name.setValue(this.form.controls.name.value.trim());
     this.updateResourceValidation();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -231,55 +219,61 @@ export class CreatePageComponent {
     this.saving.set(true);
     this.error.set('');
     this.form.disable({ emitEvent: false });
+    this.position.disable();
     const id = this.pageId();
     const { name, pageType, resourceId } = this.form.getRawValue();
     const request =
-      id !== null
-        ? this.editor.editPageName({
+      id !== null && pageType !== 'PAGE' && this.form.controls.resourceId.dirty
+        ? this.editor.updateReference({
             _id: id,
             workshopId: workshop._id,
             name,
+            kind: pageType,
+            resourceId,
           })
-        : pageType === 'PAGE'
-          ? this.editor.createPage({
-              name,
-              pageType: 'PAGE',
+        : id !== null
+          ? this.editor.editPageName({
+              _id: id,
               workshopId: workshop._id,
+              name,
             })
-          : this.editor.addReference({
-              name,
-              kind: pageType,
-              resourceId,
-              workshopId: workshop._id,
-            });
+          : pageType === 'PAGE'
+            ? this.editor.createPage({
+                name,
+                pageType: 'PAGE',
+                workshopId: workshop._id,
+              })
+            : this.editor.addReference({
+                name,
+                kind: pageType,
+                resourceId,
+                workshopId: workshop._id,
+              });
     request
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          this.saving.set(false);
-          if (!this.saved()) this.form.enable({ emitEvent: false });
+          if (!this.pendingOrder()) this.saving.set(false);
+          if (!this.saved()) {
+            this.form.enable({ emitEvent: false });
+            this.position.enable();
+          }
         })
       )
       .subscribe({
         next: ({ success }) => {
           if (!success) {
-            this.error.set(
-              'The server did not confirm the page save. Please try again.'
-            );
+            this.error.set('The server did not confirm the page save. Please try again.');
             return;
           }
           this.saved.set(true);
           this.saving.set(false);
           this.workshop = success;
           this.workshopSlug = success.workshopDocumentGroupId;
-          const destination =
-            id ??
-            success.workshopDocuments.find(
-              (page) =>
-                !workshop.workshopDocuments.some(
-                  (previous) => previous._id === page._id
-                )
-            )?._id;
+          const added = success.workshopDocuments.filter(
+            (page) => !workshop.workshopDocuments.some((previous) => previous._id === page._id)
+          );
+          const destination = id ?? (added.length === 1 ? added[0]._id : undefined);
           if (!destination) {
             this.error.set(
               'The page was saved, but its link was not returned. Return to the workshop to continue.'
@@ -287,10 +281,39 @@ export class CreatePageComponent {
             return;
           }
           this.returnPageId = destination;
+          const pages = success.workshopDocuments;
+          const from = pages.findIndex((page) => page._id === destination);
+          if (from !== -1 && from !== this.position.value && this.position.dirty) {
+            this.pendingOrder.set(reorder(pages, from, this.position.value));
+            this.positionPage();
+          } else this.returnToWorkshop();
+        },
+        error: (error: { status?: number }) => this.error.set(this.requestError(error, 'save')),
+      });
+  }
+
+  positionPage(): void {
+    const order = this.pendingOrder();
+    if (!order || !this.workshop || this.saving()) return;
+    this.saving.set(true);
+    this.error.set('');
+    this.editor
+      .sortDocuments(order, this.workshop._id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.saving.set(false))
+      )
+      .subscribe({
+        next: ({ success }) => {
+          this.workshop = success ?? this.workshop;
+          this.pendingOrder.set(null);
+          this.saving.set(false);
           this.returnToWorkshop();
         },
-        error: (error: { status?: number }) =>
-          this.error.set(this.requestError(error, 'save')),
+        error: () =>
+          this.error.set(
+            'Page saved. Its position could not be updated. Retry the move or return to the workshop.'
+          ),
       });
   }
 
@@ -299,40 +322,31 @@ export class CreatePageComponent {
     const pages = [...(this.workshop?.workshopDocuments ?? [])].sort(
       (a, b) => a.sortId - b.sortId
     );
-    const page =
-      pages.find((item) => item._id === this.returnPageId) ??
-      pages[0];
-    const commands = page
-      ? [this.workshopSlug, page._id]
-      : ['workshop-list'];
+    const page = pages.find((item) => item._id === this.returnPageId) ?? pages[0];
+    const commands = page ? [this.workshopSlug, page._id] : ['workshop-list'];
     const sectionRoute = this.route.parent?.parent;
     const message = this.saved()
       ? 'The page was saved, but navigation failed. Use Back to Workshop to try again.'
       : 'Could not return to the workshop. Please try again.';
-    void this.router
-      .navigate(commands, { relativeTo: sectionRoute })
-      .then(
-        (navigated) => {
-          if (!navigated) this.error.set(message);
-        },
-        () => this.error.set(message)
-      );
+    void this.router.navigate(commands, { relativeTo: sectionRoute }).then(
+      (navigated) => {
+        if (!navigated) this.error.set(message);
+      },
+      () => this.error.set(message)
+    );
   }
 
   private updateResourceValidation(): void {
     const control = this.form.controls.resourceId;
     control.setValidators(
-      !this.editing() && this.form.controls.pageType.value !== 'PAGE'
+      this.form.controls.pageType.value !== 'PAGE'
         ? [Validators.required, Validators.pattern(/\S/)]
         : []
     );
     control.updateValueAndValidity({ emitEvent: false });
   }
 
-  private requestError(
-    error: { status?: number },
-    action: 'load' | 'save'
-  ): string {
+  private requestError(error: { status?: number }, action: 'load' | 'save'): string {
     if (error.status === 401 || error.status === 403) {
       return 'You need administrator access to create or edit pages.';
     }

@@ -130,6 +130,12 @@ describe('Workshop authoring pages', () => {
     return component;
   }
 
+  async function flushInitialPage(items: WorkshopDto[]) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    http.expectOne(listEndpoint).flush(items);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
+
   async function flushCatalog(
     workshops: WorkshopDto[] = [workshop]
   ): Promise<void> {
@@ -146,7 +152,7 @@ describe('Workshop authoring pages', () => {
     const create = Array.from(
       harness.routeNativeElement?.querySelectorAll('a') ?? []
     ).find((link) =>
-      link.textContent?.includes('Create New Workshop')
+      link.textContent?.includes('New workshop')
     ) as HTMLAnchorElement;
     const edit = harness.routeNativeElement?.querySelector(
       '.workshop-card__edit'
@@ -182,24 +188,8 @@ describe('Workshop authoring pages', () => {
     expect(editorLink.getAttribute('href')).toBe(
       `/document-editor/${section._id}/types/page-1`
     );
-    expect(
-      sidebar.querySelector(
-        '.workshop-card__edit, .workshop-card__delete'
-      )
-    ).toBeNull();
-    expect(
-      sidebar
-        .querySelector('.workshop-order__link')
-        ?.getAttribute('href')
-    ).toBe(editorLink.getAttribute('href'));
+    expect(sidebar.querySelectorAll('.workshop-card').length).toBe(1);
     expect(sidebar.querySelector('.cdk-drag')).not.toBeNull();
-    actions.style.transition = 'none';
-    expect(getComputedStyle(actions).opacity).toBe(
-      matchMedia('(hover: none)').matches ? '1' : '0'
-    );
-    expect(getComputedStyle(actions).pointerEvents).toBe(
-      matchMedia('(hover: none)').matches ? 'auto' : 'none'
-    );
     editorLink.focus();
     await harness.fixture.whenStable();
     expect(getComputedStyle(actions).opacity).toBe('1');
@@ -328,32 +318,36 @@ describe('Workshop authoring pages', () => {
     );
   });
 
-  it('keeps card actions in place while long workshop content scrolls', async () => {
+  it('searches by title, prevents partial ordering and restores rows after clearing', async () => {
     const navigating = harness.navigateByUrl(catalogUrl);
     await flushCatalog([
-      { ...workshop, summary: 'Long workshop summary. '.repeat(100) },
+      workshop,
+      { ...workshop, _id: 'other', name: 'Signals', sortId: 1 },
     ]);
     await navigating;
-    const card = harness.routeNativeElement?.querySelector(
-      '.workshop-card'
-    ) as HTMLElement;
-    card.style.animation = 'none';
-    card.style.opacity = '1';
-    card.style.clipPath = 'none';
-    const link = card.querySelector(
-      '.workshop-card__link'
-    ) as HTMLAnchorElement;
-    const actions = card.querySelector(
-      '.workshop-card__actions'
-    ) as HTMLElement;
-    actions.style.transition = 'none';
-    link.focus();
+    const view = harness.routeNativeElement!;
+    const input = view.querySelector(
+      'input[type=search]'
+    ) as HTMLInputElement;
+    input.value = ' SIGN ';
+    input.dispatchEvent(new Event('input'));
     await harness.fixture.whenStable();
-    const top = actions.getBoundingClientRect().top;
-    link.scrollTop = 100;
-    expect(link.scrollTop).toBeGreaterThan(0);
-    expect(actions.getBoundingClientRect().top).toBe(top);
-    expect(getComputedStyle(actions).opacity).toBe('1');
+    expect(view.querySelectorAll('.workshop-card').length).toBe(1);
+    expect(
+      view.querySelector('.workshop-card__title')?.textContent
+    ).toContain('Signals');
+    expect(
+      (
+        view.querySelector(
+          '[aria-label="Reorder Signals"]'
+        ) as HTMLButtonElement
+      ).disabled
+    ).toBeTrue();
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+    await harness.fixture.whenStable();
+    expect(view.querySelectorAll('.workshop-card').length).toBe(2);
+    expect(view.textContent).not.toContain('Published');
   });
 
   it('loads a fresh workshop on direct edit, preserves IDs and submits only mutable fields', async () => {
@@ -416,7 +410,7 @@ describe('Workshop authoring pages', () => {
     expect(image.getAttribute('src')).toBe('/photo.png');
     expect(
       harness.routeNativeElement
-        ?.querySelector('.workshop-order__link')
+        ?.querySelector('.workshop-card__link')
         ?.getAttribute('href')
     ).toBe(`/document-editor/${section._id}/renamed/page-1`);
   });
@@ -457,7 +451,7 @@ describe('Workshop authoring pages', () => {
     expect(component.form.controls.level.value).toBe(7);
   });
 
-  it('creates with section ID and count, blocks duplicate saves and returns to a fresh catalog', async () => {
+  it('creates with section ID and count, blocks duplicate saves and opens its first lesson', async () => {
     const component = await openPage();
     expect(component.editing()).toBeFalse();
     component.form.setValue({
@@ -493,12 +487,48 @@ describe('Workshop authoring pages', () => {
       workshop,
       created,
     ]);
-    await flushCatalog([workshop, created]);
-    expect(router.url).toBe(catalogUrl);
-    expect(
-      harness.routeNativeElement?.querySelectorAll('.workshop-card')
-        .length
-    ).toBe(2);
+    const rename = http.expectOne(
+      '/api/documents/navigation/page/edit-page-name-update-workshop'
+    );
+    expect(rename.request.body).toEqual({
+      _id: 'page-1',
+      workshopId: created._id,
+      name: 'Getting started',
+    });
+    rename.flush(created);
+    await flushInitialPage([workshop, created]);
+    http
+      .expectOne('/api/documents/workshop/page-1')
+      .flush({
+        _id: 'page-1',
+        name: 'Getting started',
+        html: '[]',
+        sortId: 0,
+      });
+    await harness.fixture.whenStable();
+    expect(router.url).toBe(
+      '/document-editor/' + section._id + '/new-workshop/page-1'
+    );
+  });
+
+  it('retries the first title without creating another workshop', async () => {
+    const vm = await openPage();
+    vm.form.patchValue({ name: 'Workshop', summary: 'Summary' });
+    vm.save();
+    http.expectOne(createEndpoint).flush(workshop);
+    const rename =
+      '/api/documents/navigation/page/edit-page-name-update-workshop';
+    http
+      .expectOne(rename)
+      .flush({}, { status: 500, statusText: 'Unavailable' });
+    expect(vm.saved()).toBeTrue();
+    expect(vm.error()).toContain('Workshop created');
+    vm.save();
+    vm.renameFirst();
+    http.expectNone(createEndpoint);
+    http
+      .expectOne(rename)
+      .flush({}, { status: 500, statusText: 'Unavailable' });
   });
 
   it('validates whitespace-only name/summary and preserves edit thumbnail requirements', async () => {
@@ -535,7 +565,22 @@ describe('Workshop authoring pages', () => {
     expect(request.request.body.thumbnail).toBe('');
     const created = { ...workshop, name: 'First', thumbnail: '' };
     request.flush(created);
-    await flushCatalog([created]);
+    http
+      .expectOne(
+        '/api/documents/navigation/page/edit-page-name-update-workshop'
+      )
+      .flush(created);
+    await flushInitialPage([created]);
+    http
+      .expectOne('/api/documents/workshop/page-1')
+      .flush({
+        _id: 'page-1',
+        name: 'Getting started',
+        html: '[]',
+        sortId: 0,
+      });
+    await harness.fixture.whenStable();
+    await harness.navigateByUrl(catalogUrl);
     expect(router.url).toBe(catalogUrl);
     expect(
       harness.routeNativeElement?.querySelector(
@@ -865,7 +910,26 @@ describe('Workshop authoring pages', () => {
         thumbnail: 'devicon-react-original colored',
       };
       save.flush(saved);
-      await flushCatalog([saved]);
+      if (!editing)
+        http
+          .expectOne(
+            '/api/documents/navigation/page/edit-page-name-update-workshop'
+          )
+          .flush(saved);
+      if (editing) await flushCatalog([saved]);
+      else await flushInitialPage([saved]);
+      if (!editing) {
+        http
+          .expectOne('/api/documents/workshop/page-1')
+          .flush({
+            _id: 'page-1',
+            name: 'Getting started',
+            html: '[]',
+            sortId: 0,
+          });
+        await harness.fixture.whenStable();
+        await harness.navigateByUrl(catalogUrl);
+      }
       expect(
         harness.routeNativeElement?.querySelector(
           '.workshop-card__artwork img'

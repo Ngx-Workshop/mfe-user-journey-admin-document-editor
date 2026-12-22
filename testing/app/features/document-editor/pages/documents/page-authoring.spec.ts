@@ -122,6 +122,17 @@ describe('Routed page authoring', () => {
     return component();
   }
 
+  it('links out of nested settings to the library and sibling lessons', async () => {
+    await open(true);
+    harness.detectChanges();
+    const links = Array.from(
+      harness.routeNativeElement!.querySelectorAll('a'),
+      (link) => link.getAttribute('href')
+    );
+    expect(links).toContain('/document-editor/angular/workshop-list');
+    expect(links).toContain(`${base}/p2`);
+  });
+
   function flushResourceCatalog(kind: string): void {
     if (kind === 'PAGE') return;
     harness.detectChanges();
@@ -148,33 +159,189 @@ describe('Routed page authoring', () => {
     expect(router.url).toBe(`${base}/${id}`);
   }
 
-  it('moves edit to the toolbar, links both authoring pages, and leaves sidebar deletion intact', async () => {
+  it('waits for a debounced edit, keeps a rejected edit open and retries before preview', async () => {
+    const opening = harness.navigateByUrl(base + '/p1');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http.expectOne('/api/documents/workshop/p1').flush(page);
+    await opening;
+    const editor: DocumentEditorComponent =
+      harness.routeDebugElement!.query(
+        By.directive(DocumentEditorComponent)
+      ).componentInstance;
+    editor.editing.emit();
+    const preview = router.navigateByUrl(base + '/p1?preview=1');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http.expectNone('/api/documents/workshop/p1');
+    const blocks = [
+      {
+        blockId: 'sample',
+        componentInstanceName: 'ParagraphBlockComponent',
+        sortIndex: 0,
+        dataClean: 'Latest paragraph',
+      },
+    ];
+    editor.blocksChanged.emit(blocks);
+    const url = '/api/documents/workshop/update-workshop-html';
+    const failed = http.expectOne(url);
+    expect(failed.request.body).toEqual({
+      _id: 'p1',
+      html: JSON.stringify(blocks),
+    });
+    failed.flush({}, { status: 500, statusText: 'Rejected' });
+    expect(await preview).toBeFalse();
+    await harness.fixture.whenStable();
+    expect(harness.routeNativeElement?.textContent).toContain(
+      'Save failed'
+    );
+    (
+      harness.routeNativeElement!.querySelector(
+        '.studio__failure button'
+      ) as HTMLButtonElement
+    ).click();
+    http
+      .expectOne(url)
+      .flush({ ...page, html: JSON.stringify(blocks) });
+    const retry = router.navigateByUrl(base + '/p1?preview=1');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http
+      .expectOne('/api/documents/workshop/p1')
+      .flush({ ...page, html: JSON.stringify(blocks) });
+    expect(await retry).toBeTrue();
+    await harness.fixture.whenStable();
+    expect(
+      harness.routeNativeElement?.querySelector('ngx-document-editor')
+    ).toBeNull();
+    expect(
+      harness.routeNativeElement?.querySelector(
+        'ngx-editor-js2-viewer'
+      )?.textContent
+    ).toContain('Latest paragraph');
+    http.expectNone(url);
+  });
+
+  it('offers recovery after a failed document request', async () => {
+    const loading = harness.navigateByUrl(base + '/p1');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http
+      .expectOne('/api/documents/workshop/p1')
+      .flush({}, { status: 503, statusText: 'Unavailable' });
+    await loading;
+    expect(harness.routeNativeElement?.textContent).toContain(
+      'editor couldn’t open'
+    );
+    (
+      harness.routeNativeElement?.querySelector(
+        '.studio__unavailable button'
+      ) as HTMLButtonElement
+    ).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http.expectOne('/api/documents/workshop/p1').flush(page);
+    await harness.fixture.whenStable();
+    expect(
+      harness.routeNativeElement?.querySelector('ngx-document-editor')
+    ).not.toBeNull();
+  });
+
+  it('retries only placement after a confirmed creation', async () => {
+    const vm = await open();
+    vm.form.controls.name.setValue('Middle');
+    vm.position.setValue(1);
+    vm.position.markAsDirty();
+    vm.save();
+    const entry = {
+      _id: 'p3',
+      kind: 'PAGE' as const,
+      name: 'Middle',
+      sortId: 2,
+    };
+    http
+      .expectOne(createEndpoint)
+      .flush({
+        ...workshop,
+        workshopDocuments: [...workshop.workshopDocuments, entry],
+      });
+    const url =
+      '/api/documents/navigation/page/sort-pages?workshopId=mongo-workshop';
+    expect(vm.saving()).toBeTrue();
+    const order = http.expectOne(url);
+    expect(
+      order.request.body.map((p: { _id: string }) => p._id)
+    ).toEqual(['p1', 'p3', 'p2']);
+    order.flush({}, { status: 409, statusText: 'Conflict' });
+    expect(vm.error()).toContain('Page saved');
+    vm.save();
+    vm.positionPage();
+    http.expectNone(createEndpoint);
+    http
+      .expectOne(url)
+      .flush({ ...workshop, workshopDocuments: order.request.body });
+    await finishReturn('p3', 'Middle');
+  });
+
+  it('changes the lab resource in place without replacing its workshop ID or label', async () => {
+    const lab = {
+      _id: 'p1',
+      kind: 'CODING_LAB' as const,
+      resourceId: 'old',
+      name: 'Practice',
+      sortId: 0,
+    };
+    const vm = await open(true, [
+      { ...workshop, workshopDocuments: [lab] },
+    ]);
+    vm.selectCodingLab({
+      _id: 'new',
+      title: 'Linked lab',
+      workshopId: 'other',
+      slug: 'lab',
+      tags: [],
+      status: 'published',
+      createdAt: '',
+      updatedAt: '',
+      createdBy: '',
+      updatedBy: '',
+    });
+    vm.save();
+    const request = http.expectOne(
+      '/api/documents/navigation/page/update-reference'
+    );
+    expect(request.request.body).toEqual({
+      _id: 'p1',
+      workshopId: 'mongo-workshop',
+      kind: 'CODING_LAB',
+      resourceId: 'new',
+      name: 'Practice',
+    });
+    request.flush({}, { status: 500, statusText: 'Unavailable' });
+    expect(vm.form.controls.resourceId.value).toBe('new');
+    expect(vm.form.enabled).toBeTrue();
+  });
+  it('links both authoring routes and exposes page actions in the outline', async () => {
     const navigating = harness.navigateByUrl(`${base}/p1`);
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     http.expectOne('/api/documents/workshop/p1').flush(page);
     await navigating;
     await harness.fixture.whenStable();
-    const toolbar = harness.routeNativeElement?.querySelector(
-      '.workshop-detail__toolbar'
-    );
+    const toolbar =
+      harness.routeNativeElement?.querySelector('.studio');
     expect(
       toolbar
-        ?.querySelector('.workshop-detail__level')
+        ?.querySelector('.outline__head span')
         ?.textContent?.trim()
-    ).toBe('Level 7');
+    ).toContain('Level 7');
     state.addWorkshop({ ...workshop, level: 20 });
     await harness.fixture.whenStable();
     expect(
       toolbar
-        ?.querySelector('.workshop-detail__level')
+        ?.querySelector('.outline__head span')
         ?.textContent?.trim()
-    ).toBe('Level 20');
+    ).toContain('Level 20');
     const edit = toolbar?.querySelector(
       '[aria-label="Edit First"]'
     ) as HTMLAnchorElement;
     const create = Array.from(
       toolbar?.querySelectorAll('a') ?? []
-    ).find((link) => link.textContent?.includes('Create New Page'));
+    ).find((link) => link.textContent?.includes('Add page'));
     expect(edit.getAttribute('href')).toBe(`${base}/edit-page/p1`);
     expect(create?.getAttribute('href')).toBe(
       `${base}/create-page?returnPage=p1`
@@ -186,7 +353,7 @@ describe('Routed page authoring', () => {
     ).toBeNull();
     expect(
       harness.routeNativeElement?.querySelector(
-        'ngx-page-list [aria-label="Delete First"]'
+        'ngx-page-list [aria-label="Actions for First"]'
       )
     ).not.toBeNull();
     edit.click();
@@ -265,17 +432,27 @@ describe('Routed page authoring', () => {
   for (const editing of [false, true]) {
     it(`uses the shared toolbar and metadata panel on the ${editing ? 'edit' : 'create'} page`, async () => {
       await open(editing);
-      const form = harness.routeNativeElement?.querySelector('ngx-page-form') as HTMLElement;
-      const toolbar = form.querySelector('ngx-action-bar') as HTMLElement;
-      const panel = form.querySelector('ngx-document-panel') as HTMLElement;
-      const button = toolbar.querySelector('button') as HTMLButtonElement;
+      const form = harness.routeNativeElement?.querySelector(
+        'ngx-page-form'
+      ) as HTMLElement;
+      const toolbar = form.querySelector('header') as HTMLElement;
+      const panel = form.querySelector(
+        '.page-form__panel'
+      ) as HTMLElement;
+      const button = toolbar.querySelector(
+        'button'
+      ) as HTMLButtonElement;
       expect(toolbar.parentElement).toBe(form);
       expect(panel.contains(toolbar)).toBeFalse();
-      expect(toolbar.querySelector('h1')?.textContent?.trim()).toBe(editing ? 'Edit Page' : 'Create Page');
-      expect(button.textContent).toContain('Back to Workshop');
+      expect(panel.querySelector('h1')?.textContent?.trim()).toBe(
+        editing ? 'Page settings' : 'Add a page'
+      );
+      expect(button.textContent).toContain('Cancel');
       expect(button.type).toBe('button');
-      expect(panel.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe('Page settings');
-      expect(panel.querySelector('input[formControlName="name"]')).not.toBeNull();
+      expect(panel.getAttribute('aria-label')).toBe('Page settings');
+      expect(
+        panel.querySelector('input[formControlName="name"]')
+      ).not.toBeNull();
     });
 
     it(`retains ${
@@ -419,10 +596,10 @@ describe('Routed page authoring', () => {
       flushResourceCatalog(kind);
       await harness.fixture.whenStable();
       expect(harness.routeNativeElement?.textContent).toContain(
-        'Assessment Test'
+        'Assessment'
       );
       expect(harness.routeNativeElement?.textContent).toContain(
-        'Coding Lab'
+        'Coding lab'
       );
       const resourceInput = harness.routeNativeElement?.querySelector(
         '[formControlName="resourceId"]'

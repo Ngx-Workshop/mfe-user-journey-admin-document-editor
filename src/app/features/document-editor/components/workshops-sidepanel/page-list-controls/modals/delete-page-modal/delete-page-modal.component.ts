@@ -2,17 +2,9 @@ import { ChangeDetectionStrategy } from '@angular/core';
 import { NgxButton } from '@tmdjr/ngx-workshop-design-system';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  FormBuilder,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import {
-  MAT_DIALOG_DATA,
-  MatDialogModule,
-  MatDialogRef,
-} from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { finalize, take } from 'rxjs';
@@ -25,7 +17,8 @@ import { WorkshopEditorService } from '../../../../../state/workshops.service';
   host: { class: 'ngx-design-system ngx-document-design' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ngx-delete-page-modal',
-  imports: [NgxButton,
+  imports: [
+    NgxButton,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
@@ -34,17 +27,10 @@ import { WorkshopEditorService } from '../../../../../state/workshops.service';
   ],
   template: `
     <h2 mat-dialog-title>Delete {{ name }}?</h2>
-    <form
-      [formGroup]="form"
-      (ngSubmit)="submit()"
-      [attr.aria-busy]="pending()"
-    >
+    <form [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="pending()">
       <mat-dialog-content>
         @if (data.workshopDocument.kind !== 'PAGE') {
-          <p>
-            This removes the page from this workshop. The linked test
-            or lab is kept.
-          </p>
+          <p>This removes the page from this workshop. The linked test or lab is kept.</p>
         }
         <p>
           To confirm, type <strong>{{ name }}</strong> below.
@@ -60,7 +46,9 @@ import { WorkshopEditorService } from '../../../../../state/workshops.service';
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button
-          mat-flat-button ngxButton surface="outline"
+          mat-flat-button
+          ngxButton
+          surface="outline"
           type="button"
           mat-dialog-close
           [disabled]="pending()"
@@ -68,7 +56,9 @@ import { WorkshopEditorService } from '../../../../../state/workshops.service';
           Cancel
         </button>
         <button
-          mat-flat-button ngxButton surface="outline"
+          mat-flat-button
+          ngxButton
+          surface="outline"
           type="submit"
           [disabled]="form.invalid || pending()"
         >
@@ -89,14 +79,10 @@ import { WorkshopEditorService } from '../../../../../state/workshops.service';
   ],
 })
 export class DeletePageModalComponent {
-  readonly data = inject<{ workshopDocument: WorkshopJourneyItem }>(
-    MAT_DIALOG_DATA
-  );
+  readonly data = inject<{ workshopDocument: WorkshopJourneyItem }>(MAT_DIALOG_DATA);
   readonly name = this.data.workshopDocument.name;
   private readonly editor = inject(WorkshopEditorService);
-  private readonly dialog = inject(
-    MatDialogRef<DeletePageModalComponent>
-  );
+  private readonly dialog = inject(MatDialogRef<DeletePageModalComponent>);
   private readonly destroyRef = inject(DestroyRef);
   readonly pending = signal(false);
   readonly error = signal('');
@@ -136,11 +122,8 @@ export class DeletePageModalComponent {
         })
       )
       .subscribe({
-        next: () => this.dialog.close(),
-        error: () =>
-          this.error.set(
-            'Could not delete the page. Please try again.'
-          ),
+        next: () => this.dialog.close(true),
+        error: () => this.error.set('Could not delete the page. Please try again.'),
       });
   }
 }

@@ -139,6 +139,20 @@ export class WorkshopEditorService {
     );
   }
 
+  updateReference(
+    reference: AddWorkshopReferenceDto & { _id: string }
+  ) {
+    return this.api.updateReference(reference).pipe(
+      tap(({ success }) => {
+        if (!success)
+          throw new Error(
+            'The server did not confirm the new activity.'
+          );
+        this.navigation.addWorkshop(success);
+      })
+    );
+  }
+
   deletePage(page: DeletePageParamsDto) {
     return this.navigation.getCurrentWorkshop().pipe(
       take(1),

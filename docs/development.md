@@ -485,3 +485,7 @@ See [020 handoff](../specs/020-design-system/handoff.md). Full ChromeHeadless su
 Hosted shell/local document service verified compact section/workshop catalogues, page outline/content navigation, existing EditorJS content, linked coding-lab and assessment previews, and page metadata/gallery controls. Panel scrolling and widths verified at 390×844 and 375×568. Persisted commands remain verified with doubles; no real create/delete/order/upload/save or learner submission was triggered intentionally.
 
 The static server was active without a document-editor watch process during this check. A configured development build refreshed its served dist, preserving localhost:3007. Production checks used a separate output folder. Continue normal development with npm run watch when needed; do not overwrite the served folder with production output while checking local data.
+
+## Workshop authoring (022)
+
+Run npm run check:layout, strict app and spec compilation, the Chrome test suite and a production build. Set NG_CLI_ANALYTICS=false for local verification. Use the admin shell for the complete plugin registry. Verify a blank lesson, quick navigation during a save, failed-save retry, preview and return, and page placement in a disposable workshop. Check the section manager and outline on a narrow viewport. See [verification and delivery notes](../specs/022-workshop-authoring/handoff.md).

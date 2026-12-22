@@ -15,7 +15,14 @@ export function documentContent(document: WorkshopPageDto) {
   try {
     const parsed: unknown = JSON.parse(document.html);
     if (!Array.isArray(parsed)) throw new Error('Invalid blocks');
-    blocks = parsed;
+    // Older services seed a single example heading rather than an empty array.
+    const first = parsed[0];
+    const seed =
+      parsed.length === 1 &&
+      first?.blockId === 'eftkta822ke' &&
+      first.name === 'NgxEditorjsHeaderBlockMediator' &&
+      first.dataClean === 'Create a Magical Workshop&nbsp;🪄';
+    blocks = seed ? [] : parsed;
   } catch {
     error =
       'The saved page content could not be read. Reload the page or repair its stored content.';

@@ -1,223 +1,422 @@
-import { signal } from '@angular/core';
-import { NgxActionBar, NgxInlineStatus } from '@tmdjr/ngx-workshop-design-system';
-import { DocumentPanelComponent } from '../../components/document-panel.component';
-import { DocumentViewportDirective } from '../../components/document-viewport.directive';
-import { ChangeDetectionStrategy } from '@angular/core';
-import { NgxButton } from '@tmdjr/ngx-workshop-design-system';
-import { AsyncPipe } from '@angular/common';
-import { Component, DestroyRef, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import {
-  MatPaginatorModule,
-  PageEvent,
-} from '@angular/material/paginator';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { NgxEditorJsBlock } from '@tmdjr/ngx-editor-js2';
-import { combineLatest, map, shareReplay } from 'rxjs';
-import { PageListComponent } from '../../components/workshops-sidepanel/page-list-controls/page-list.component';
+import { NgxButton } from '@tmdjr/ngx-workshop-design-system';
 import {
-  ResolvedWorkshopEntry,
-  WorkshopJourneyItem,
-} from '../../models/workshop-journey';
+  NGX_EDITORJS_OPTIONS,
+  NgxEditorJs2ViewerComponent,
+  NgxEditorJsBlock,
+  NgxEditorJsBlockClients,
+} from '@tmdjr/ngx-editor-js2';
+import { filter, map, take, tap } from 'rxjs';
+import { PageListComponent } from '../../components/workshops-sidepanel/page-list-controls/page-list.component';
+import { LibraryArtComponent } from '../../components/library-art.component';
+import { ResolvedWorkshopEntry } from '../../models/workshop-journey';
 import { EditorStateService } from '../../state/editor-state.service';
 import { NavigationService } from '../../state/navigation.service';
-import {
-  journeyViewModel,
-  resolvedEntryContent,
-} from '../../utils/document-view-model';
+import { RecentLessonService } from '../../state/recent-lesson.service';
+import { journeyViewModel, resolvedEntryContent } from '../../utils/document-view-model';
 import { AssessmentTestPreviewComponent } from './assessment-test-preview.component';
 import { CodingLabPreviewComponent } from './coding-lab-preview.component';
 import { DocumentEditorComponent } from './document-editor.component';
 
 @Component({
-  host: { class: 'ngx-design-system ngx-document-design' },
+  host: {
+    class: 'ngx-design-system ngx-document-design',
+    '(window:beforeunload)': 'protectTab($event)',
+  },
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ngx-workshop-detail',
-  imports: [NgxActionBar, NgxInlineStatus, DocumentPanelComponent, DocumentViewportDirective,NgxButton,
-    AsyncPipe,
-    MatPaginatorModule,
+  imports: [
+    NgxButton,
     DocumentEditorComponent,
     CodingLabPreviewComponent,
     AssessmentTestPreviewComponent,
     PageListComponent,
+    LibraryArtComponent,
     MatIconModule,
     MatButtonModule,
     RouterLink,
+    NgxEditorJs2ViewerComponent,
   ],
   template: `
-    @if (viewModel$ | async; as vm) {
-      <ngx-action-bar class="workshop-detail__toolbar" [heading]="vm.document.name">
-        <a aria-label="Back to Workshops" title="Back to Workshops" routerLink="../../" mat-flat-button ngxButton surface="outline"
-          ><mat-icon>arrow_back</mat-icon><span class="workshop-detail__action-label">Back to Workshops</span></a
-        >
-        <ngx-inline-status class="workshop-detail__level" ngxActionBarIndicators [label]="'Level ' + vm.workshopLevel" tone="neutral" />
-        <ngx-inline-status ngxActionBarIndicators label="Published" tone="neutral" />
-        <a
-          mat-flat-button ngxButton surface="outline"
-          [routerLink]="['../edit-page', vm.document._id]"
-          [attr.aria-label]="'Edit ' + vm.document.name"
-        >
-          <mat-icon>edit</mat-icon><span class="workshop-detail__action-label">Edit Page Settings</span>
-        </a>
-        <a
-          mat-flat-button ngxButton surface="outline"
-          aria-label="Create New Page" title="Create New Page"
-          routerLink="../create-page"
-          [queryParams]="{ returnPage: vm.document._id }"
-        >
-          <mat-icon>note_add</mat-icon><span class="workshop-detail__action-label">Create New Page</span>
-        </a>
-        @if (vm.documents.length > 1) {
-          <mat-paginator
-            class="workshop-detail__paginator"
-            [length]="vm.documents.length"
-            [showFirstLastButtons]="true"
-            [hidePageSize]="true"
-            [pageSize]="1"
-            [pageIndex]="vm.pageIndex"
-            (page)="pageEventChange($event, vm.documents)"
-            aria-label="Select page"
-          />
-        }
-      </ngx-action-bar>
-      <main class="document-layout"><div class="document-layout__workspace workshop-detail__workspace" ngxDocumentViewport>
-      @if (saves.pending()) {
-        <p role="status">Saving page changes…</p>
-      }
-      @if (saves.hasFailed(vm.document._id)) {
-        <p class="workshop-detail__error" role="alert">
-          Could not save this page. Your latest changes are available
-          to retry.
-        </p>
-        <button mat-flat-button ngxButton surface="outline" (click)="saves.retry(vm.document._id)">
-          Retry saving page
-        </button>
-      }
-      <div class="workshop-detail__switch" role="group" aria-label="Document panels"><button mat-button [attr.aria-pressed]="pane() === 'editor'" (click)="pane.set('editor')">Content</button><button mat-button [attr.aria-pressed]="pane() === 'pages'" (click)="pane.set('pages')">Pages</button></div>
-      <div class="workshop-detail__content">
-        <ngx-document-panel heading="Page outline" eyebrow="DOCUMENTS / NAVIGATION" shape="chamfered" [class.workshop-detail__hidden]="pane() !== 'pages'">
-        <ngx-page-list (pageSelected)="pane.set('editor')" [workshopDocumentGroupId]="vm.workshopDocumentGroupId" [workshopDocumentId]="vm.document._id" [documents]="vm.documents" [workshopId]="vm.workshopId" />
-        </ngx-document-panel>
-        <ngx-document-panel [heading]="vm.document.name" eyebrow="DOCUMENTS / AUTHORING" background="grid" [resetKey]="vm.document._id" [class.workshop-detail__hidden]="pane() !== 'editor'">
-        @if (vm.error) {
-          <p class="workshop-detail__error" role="alert">
-            {{ vm.error }}
-          </p>
-        } @else if (vm.document.kind === 'ASSESSMENT_TEST') {
-          <ngx-assessment-test-preview
-            [resourceId]="vm.document.resourceId"
-            [pageName]="vm.document.name"
-          />
-        } @else if (vm.document.kind === 'CODING_LAB') {
-          <ngx-coding-lab-preview
-            [resourceId]="vm.document.resourceId"
-            [pageName]="vm.document.name"
-          />
+    @if (model(); as vm) {
+      <header class="studio__bar">
+        @if (preview()) {
+          <a routerLink="./" mat-button><mat-icon>arrow_back</mat-icon>Back to editor</a>
+          <strong>Learner preview</strong><span>Progress and answers won’t be saved.</span>
         } @else {
-          <ngx-document-editor
-            [blocks]="vm.blocks"
-            (blocksChanged)="handleSavingBlocks($event, vm.document)"
-          />
+          <a routerLink="../../workshop-list" mat-button
+            ><mat-icon>arrow_back</mat-icon>Workshops</a
+          >
+          <span
+            >{{ section()?.sectionTitle }} &nbsp; / &nbsp;
+            <strong>{{ workshop()?.name }}</strong></span
+          >
+          @if (!vm.error && vm.document.kind === 'PAGE') {
+            <span class="studio__status" role="status" [class.studio__status--error]="failed()">
+              <mat-icon>{{ failed() ? 'cloud_off' : busy() ? 'sync' : 'cloud_done' }}</mat-icon>
+              {{ failed() ? 'Not saved' : busy() ? 'Saving…' : 'All changes saved' }}
+            </span>
+          }
+          <a mat-flat-button ngxButton routerLink="./" [queryParams]="{ preview: 1 }"
+            >Learner preview</a
+          >
         }
-        </ngx-document-panel>
-      </div>
-      </div></main>
+        <button
+          class="studio__toggle"
+          mat-button
+          (click)="outlineOpen.set(!outlineOpen())"
+          [attr.aria-expanded]="outlineOpen()"
+        >
+          <mat-icon>list</mat-icon>Outline
+        </button>
+      </header>
+      @if (failed()) {
+        <div class="studio__failure" role="alert">
+          Save failed. Keep this tab open to avoid losing your changes.
+          <button mat-flat-button ngxButton (click)="saves.retry(vm.document._id)">
+            Retry save
+          </button>
+        </div>
+      }
+      <main class="studio" [class.studio--preview]="preview()">
+        <div class="studio__outline" [class.studio__outline--open]="outlineOpen()">
+          <ngx-page-list
+            [preview]="preview()"
+            [blocked]="busy() || failed()"
+            [level]="vm.workshopLevel"
+            [title]="workshop()?.name ?? ''"
+            [section]="section()?.sectionTitle ?? ''"
+            (pageSelected)="outlineOpen.set(false)"
+            [workshopDocumentGroupId]="vm.workshopDocumentGroupId"
+            [workshopDocumentId]="vm.document._id"
+            [documents]="vm.documents"
+            [workshopId]="vm.workshopId"
+          />
+        </div>
+        <article class="studio__canvas">
+          <div class="studio__meta">
+            <span
+              >{{
+                vm.document.kind === 'PAGE'
+                  ? 'Lesson'
+                  : vm.document.kind === 'CODING_LAB'
+                    ? 'Coding lab'
+                    : 'Assessment'
+              }}
+              {{ vm.pageIndex + 1 }} &nbsp; / &nbsp; {{ vm.documents.length }}</span
+            >
+            @if (!preview()) {
+              <a
+                mat-button
+                [routerLink]="['../edit-page', vm.document._id]"
+                [attr.aria-label]="'Edit ' + vm.document.name"
+                ><mat-icon>edit</mat-icon
+                >{{ vm.document.kind === 'PAGE' ? 'Page settings' : 'Page settings & link' }}</a
+              >
+            }
+          </div>
+          @if (vm.error) {
+            <p role="alert">{{ vm.error }}</p>
+            <button mat-button (click)="reload()">Try again</button>
+          } @else if (vm.document.kind === 'ASSESSMENT_TEST') {
+            <ngx-assessment-test-preview
+              [resourceId]="vm.document.resourceId"
+              [pageName]="vm.document.name"
+            />
+          } @else if (vm.document.kind === 'CODING_LAB') {
+            <ngx-coding-lab-preview
+              [resourceId]="vm.document.resourceId"
+              [pageName]="vm.document.name"
+            />
+          } @else {
+            <h1>{{ vm.document.name }}</h1>
+            @if (preview()) {
+              @if (!vm.blocks.length) {
+                <p>This lesson is empty.</p>
+              }
+              @if (unsupported()) {
+                <p role="alert">
+                  Some block previews are unavailable. Reload the admin app to update its tools.
+                </p>
+              }
+              <ngx-editor-js2-viewer [blocks]="vm.blocks" [customClients]="clients" />
+            } @else {
+              <ngx-document-editor
+                [blocks]="vm.blocks"
+                (editing)="typing.set(true)"
+                (blocksChanged)="save($event, vm.document._id)"
+              />
+            }
+          }
+          @if (preview()) {
+            <footer>
+              @if (vm.documents[vm.pageIndex - 1]; as previous) {
+                <a
+                  mat-button
+                  [routerLink]="['../', previous._id]"
+                  queryParamsHandling="preserve"
+                  ><mat-icon>arrow_back</mat-icon>{{ previous.name }}</a
+                >
+              }
+              @if (vm.documents[vm.pageIndex + 1]; as next) {
+                <a
+                  mat-flat-button
+                  ngxButton
+                  [routerLink]="['../', next._id]"
+                  queryParamsHandling="preserve"
+                  >{{ next.name }}<mat-icon iconPositionEnd>arrow_forward</mat-icon></a
+                >
+              }
+            </footer>
+          }
+        </article>
+      </main>
     } @else {
-      <p role="status">Loading page…</p>
+      <section class="studio__unavailable">
+        <ngx-library-art />
+        <h1>The editor couldn’t open</h1>
+        <p role="alert">Check your connection and access to this page, then try again.</p>
+        <button mat-flat-button ngxButton (click)="reload()">Try again</button>
+        <a mat-button routerLink="../../workshop-list">Back to library</a>
+      </section>
     }
   `,
-  styles: [`
-    :host { display: block; min-width: 0; color: var(--ngx-color-text); background: var(--ngx-color-canvas); }
-    ngx-action-bar { --ngx-action-bar-top: 96px; }
-    .document-layout { padding: 1rem; }
-    .document-layout__workspace { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1rem; }
-    @media (max-width: 720px) {
-      ngx-action-bar { --ngx-action-bar-top: 76px; gap: 4px; }
-      ngx-action-bar a, ngx-action-bar button { min-width: 0; padding-inline: 8px; font-size: 0.7rem; }
-      .document-layout { padding: 0.5rem; }
-    }
-    .workshop-detail__workspace { display: flex; flex-direction: column; gap: 8px; }
-    .workshop-detail__content { flex: 1; display: grid; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; gap: 1rem; }
-    .workshop-detail__error { color: var(--ngx-color-error); margin: 0; }
-    .workshop-detail__switch { display: none; }
-    .workshop-detail__paginator { background: transparent; }
-    @media (max-width: 1000px) {
-      .workshop-detail__content { grid-template-columns: minmax(0, 1fr); }
-      .workshop-detail__switch { display: flex; }
-      .workshop-detail__switch button[aria-pressed='true'] { background: var(--ngx-color-surface-high); }
-      ngx-document-panel { grid-column: 1; grid-row: 1; }
-      .workshop-detail__hidden { display: none; }
-    }
-    @media (max-width: 600px) {
-      .workshop-detail__action-label { display: none; }
-      ngx-action-bar a { height: 40px; min-width: 40px; padding-inline: 8px; }
-      .workshop-detail__paginator { --mat-paginator-container-size: 40px; }
-    }
-
-  `],
-
+  styles: [
+    `
+      :host {
+        display: block;
+        background: var(--ngx-color-canvas);
+        color: var(--ngx-color-text);
+        font-family: var(--ngx-font-body);
+        min-height: 85dvh;
+        --gutter: clamp(14px, 2.8vw, 40px);
+        --edge: var(--ngx-rule-width, 1px) solid var(--ngx-color-border);
+      }
+      .studio,
+      .studio__bar,
+      .studio__failure {
+        margin: auto;
+        max-width: 1440px;
+        padding: 16px var(--gutter);
+      }
+      .studio__bar,
+      .studio__meta,
+      .studio__status,
+      footer,
+      .studio__failure {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .studio__bar {
+        border-bottom: var(--edge);
+        color: var(--ngx-color-muted);
+        background: var(--ngx-color-canvas);
+        position: sticky;
+        top: var(--ngx-action-bar-top, 96px);
+        z-index: 2;
+      }
+      .studio__bar strong {
+        color: var(--ngx-color-text);
+      }
+      .studio__bar span:first-of-type {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .studio__status {
+        color: var(--ngx-color-success);
+        font-weight: 600;
+        gap: 6px;
+        font-size: 0.88rem;
+      }
+      .studio__status--error {
+        color: var(--ngx-color-error);
+      }
+      .studio__failure {
+        position: sticky;
+        top: 168px;
+        background: var(--ngx-color-accent, #ffd3a8);
+        color: var(--ngx-color-deep, #152340);
+        justify-content: space-between;
+        z-index: 3;
+      }
+      .studio {
+        display: grid;
+        grid-template-columns: clamp(265px, 23vw, 326px) minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+        padding-block: 24px;
+      }
+      .studio__outline {
+        position: sticky;
+        top: 184px;
+      }
+      .studio--preview {
+        grid-template-columns: minmax(0, 1fr) clamp(265px, 23vw, 326px);
+      }
+      .studio--preview .studio__outline {
+        order: 2;
+      }
+      .studio__canvas,
+      .studio__unavailable {
+        background: var(--ngx-color-surface);
+        border: var(--edge);
+        border-radius: var(--ngx-radius, 14px);
+        min-width: 0;
+        overflow-wrap: anywhere;
+        padding: clamp(16px, 2vw, 32px) clamp(20px, 5vw, 76px);
+        min-height: 65dvh;
+      }
+      .studio__meta {
+        justify-content: space-between;
+      }
+      .studio__meta span {
+        font:
+          0.82rem 'IBM Plex Mono',
+          monospace;
+        color: var(--ngx-color-primary);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      h1 {
+        font: 400 clamp(2rem, 3.6vw, 3.1rem) / 1.14 var(--ngx-font-heading);
+        margin: 10px 0 30px;
+      }
+      .studio__unavailable {
+        text-align: center;
+        max-width: 720px;
+        margin: 6vh auto;
+        min-height: 0;
+      }
+      .studio__unavailable ngx-library-art {
+        max-width: 200px;
+        margin: auto;
+      }
+      .studio__toggle {
+        display: none;
+      }
+      footer {
+        margin-top: 36px;
+        padding-top: 24px;
+        border-top: var(--edge);
+        justify-content: space-between;
+      }
+      ngx-editor-js2-viewer {
+        display: block;
+        overflow: auto;
+        line-height: 1.65;
+      }
+      @media (max-width: 900px) {
+        .studio {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 14px;
+        }
+        .studio__outline {
+          display: none;
+          position: static;
+        }
+        .studio__outline--open {
+          display: block;
+        }
+        .studio--preview .studio__outline {
+          order: 0;
+        }
+        .studio__toggle {
+          display: inline-flex;
+        }
+        .studio__bar {
+          gap: 6px;
+          position: static;
+        }
+        .studio__bar span:first-of-type {
+          display: none;
+        }
+        .studio__failure {
+          top: 76px;
+        }
+        .studio__canvas {
+          padding-inline: 18px;
+        }
+      }
+    `,
+  ],
 })
 export class WorkshopDetailComponent {
-  readonly pane = signal<'editor' | 'pages'>('editor');
+  readonly outlineOpen = signal(false);
   readonly saves = inject(EditorStateService);
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly snackBar = inject(MatSnackBar);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  readonly viewModel$ = combineLatest([
-    this.route.data.pipe(
-      map((data) =>
-        resolvedEntryContent(
-          data['documentResolver'] as ResolvedWorkshopEntry
-        )
-      )
-    ),
-    inject(NavigationService).getCurrentWorkshop(),
-  ]).pipe(
-    map(([content, workshop]) => journeyViewModel(content, workshop)),
-    shareReplay({ bufferSize: 1, refCount: true })
+  private readonly navigation = inject(NavigationService);
+  private readonly recent = inject(RecentLessonService);
+  readonly section = toSignal(this.navigation.getCurrentSection());
+  readonly workshop = toSignal(this.navigation.getCurrentWorkshop());
+  // Re-resolving on preview transitions waits for the queue, then reads the saved lesson
+  // without instantiating an editor on a read-only deep link.
+  readonly preview = toSignal(
+    this.route.queryParamMap.pipe(map((params) => params.get('preview') === '1')),
+    { initialValue: false }
   );
+  private readonly content = toSignal(
+    this.route.data.pipe(
+      map((data) => data['documentResolver'] as ResolvedWorkshopEntry | null),
+      map((entry) => (entry ? resolvedEntryContent(entry) : null)),
+      tap((content) => {
+        const w = this.workshop();
+        if (content && !content.error && w?.sectionId && w._id && !this.preview())
+          this.recent.remember(w.sectionId, w._id, content.document._id);
+      })
+    )
+  );
+  readonly model = computed(() => {
+    const content = this.content();
+    return content ? journeyViewModel(content, this.workshop()) : null;
+  });
+  readonly clients =
+    (
+      inject(NGX_EDITORJS_OPTIONS, { optional: true }) as {
+        viewerClients?: NgxEditorJsBlockClients;
+      } | null
+    )?.viewerClients ?? {};
+  readonly unsupported = computed(() =>
+    this.content()?.blocks.some(
+      (b) =>
+        !['ParagraphBlockComponent', 'HeaderBlockComponent'].includes(
+          b.componentInstanceName
+        ) && !this.clients[b.componentInstanceName]
+    )
+  );
+  readonly typing = signal(false);
+  readonly busy = computed(() => this.typing() || this.saves.pending() > 0);
+  readonly failed = computed(() => this.saves.hasFailed(this.model()?.document._id ?? ''));
+  private readonly settled = toObservable(this.busy);
 
-  constructor() {
-    this.saves.notices$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((notice) => {
-        if (this.route.snapshot.params['documentId'] !== notice.id)
-          return;
-        this.snackBar.open(
-          notice.success ? 'Save Successful' : 'Error saving page',
-          undefined,
-          {
-            duration: notice.success ? 300 : 3000,
-            horizontalPosition: 'right',
-            verticalPosition: 'bottom',
-            panelClass: notice.success
-              ? 'snackbar-success'
-              : 'snackbar-failure',
-          }
-        );
-      });
+  canLeave() {
+    if (!this.busy()) return !this.failed();
+    return this.settled.pipe(
+      filter(() => !this.busy()),
+      take(1),
+      map(() => !this.failed())
+    );
   }
-
-  pageEventChange(
-    { pageIndex }: PageEvent,
-    documents: WorkshopJourneyItem[]
-  ): void {
-    const document = documents[pageIndex];
-    if (document)
-      void this.router.navigate(['../', document._id], {
-        relativeTo: this.route,
-      });
+  protectTab(event: BeforeUnloadEvent) {
+    if (this.busy() || this.failed()) event.preventDefault();
   }
-
-  handleSavingBlocks(
-    blocks: NgxEditorJsBlock[],
-    document: WorkshopJourneyItem
-  ): void {
-    if (document.kind === 'PAGE')
-      this.saves.save(document._id, blocks);
+  reload() {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { retry: Date.now() },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+  save(blocks: NgxEditorJsBlock[], id: string) {
+    this.saves.save(id, blocks);
+    this.typing.set(false);
   }
 }
