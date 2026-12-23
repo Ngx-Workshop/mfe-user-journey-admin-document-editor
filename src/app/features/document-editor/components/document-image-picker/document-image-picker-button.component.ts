@@ -19,16 +19,29 @@ import { DocumentImagePickerDialogComponent } from './document-image-picker-dial
   selector: 'ngx-document-image-picker-button',
   imports: [MatButtonModule, MatIconModule],
   template: `
-    <button
-      matIconButton
-      type="button"
-      [disabled]="disabled()"
-      [attr.aria-label]="label()"
-      [title]="label()"
-      (click)="open()"
-    >
-      <mat-icon>photo_library</mat-icon>
-    </button>
+    @if (expanded()) {
+      <button
+        mat-stroked-button
+        type="button"
+        style="width: 100%"
+        [disabled]="disabled()"
+        [attr.aria-label]="label()"
+        (click)="open()"
+      >
+        <mat-icon>photo_library</mat-icon>Choose from assets
+      </button>
+    } @else {
+      <button
+        matIconButton
+        type="button"
+        [disabled]="disabled()"
+        [attr.aria-label]="label()"
+        [title]="label()"
+        (click)="open()"
+      >
+        <mat-icon>photo_library</mat-icon>
+      </button>
+    }
   `,
 })
 export class DocumentImagePickerButtonComponent {
@@ -38,6 +51,7 @@ export class DocumentImagePickerButtonComponent {
     DocumentImagePickerDialogComponent,
     string
   >;
+  readonly expanded = input(false);
   readonly label = input('Choose image');
   readonly disabled = input(false);
   readonly imageSelected = output<string>();

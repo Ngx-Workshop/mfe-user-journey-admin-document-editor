@@ -6,3 +6,7 @@ Register learning themes and supply read-only clients alongside the admin shellâ
 ## Constitution Check
 
 Preserve auth, route exposures and block identifiers. Use typed view models and component-local styles. Test keyboard alternatives, errors and rapid navigation.
+
+## Beta UI review Â· 2026-12-22
+
+Use the authorized catalog for counts and resume position. Keep deletion behind a labelled menu with the existing name confirmation. Preserve draft fields when changing section on creation, keep the section fixed on edit and group thumbnail and form actions. Align the lesson bar, numbering and outline to the 72px admin header.

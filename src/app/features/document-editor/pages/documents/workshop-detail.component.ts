@@ -1,6 +1,8 @@
+import { authoringActions } from '../../components/authoring-actions';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatIconModule } from '@angular/material/icon';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgxButton } from '@tmdjr/ngx-workshop-design-system';
@@ -36,6 +38,7 @@ import { DocumentEditorComponent } from './document-editor.component';
     AssessmentTestPreviewComponent,
     PageListComponent,
     LibraryArtComponent,
+    MatMenuModule,
     MatIconModule,
     MatButtonModule,
     RouterLink,
@@ -64,6 +67,28 @@ import { DocumentEditorComponent } from './document-editor.component';
           <a mat-flat-button ngxButton routerLink="./" [queryParams]="{ preview: 1 }"
             >Learner preview</a
           >
+          @if (vm.workshopId) {
+            <a
+              matIconButton
+              [routerLink]="['../../edit-workshop', vm.workshopId]"
+              aria-label="Edit workshop settings"
+              ><mat-icon>settings</mat-icon></a
+            >
+            <button matIconButton [matMenuTriggerFor]="more" aria-label="Workshop actions">
+              <mat-icon>more_horiz</mat-icon>
+            </button>
+            <mat-menu #more="matMenu" class="ngx-design-system-overlay">
+              <a
+                mat-menu-item
+                routerLink="../create-page"
+                [queryParams]="{ returnPage: vm.document._id }"
+                >Add page</a
+              >
+              <a mat-menu-item [routerLink]="['../edit-page', vm.document._id]"
+                >Page settings</a
+              >
+            </mat-menu>
+          }
         }
         <button
           class="studio__toggle"
@@ -107,7 +132,8 @@ import { DocumentEditorComponent } from './document-editor.component';
                     ? 'Coding lab'
                     : 'Assessment'
               }}
-              {{ vm.pageIndex + 1 }} &nbsp; / &nbsp; {{ vm.documents.length }}</span
+              {{ (vm.pageIndex + 1).toString().padStart(2, '0') }} &nbsp; / &nbsp;
+              {{ vm.documents.length.toString().padStart(2, '0') }}</span
             >
             @if (!preview()) {
               <a
@@ -186,6 +212,7 @@ import { DocumentEditorComponent } from './document-editor.component';
     }
   `,
   styles: [
+    authoringActions,
     `
       :host {
         display: block;
@@ -218,7 +245,9 @@ import { DocumentEditorComponent } from './document-editor.component';
         color: var(--ngx-color-muted);
         background: var(--ngx-color-canvas);
         position: sticky;
-        top: var(--ngx-action-bar-top, 96px);
+        top: 72px;
+        padding-block: 10px;
+        min-height: 72px;
         z-index: 2;
       }
       .studio__bar strong {
@@ -240,7 +269,7 @@ import { DocumentEditorComponent } from './document-editor.component';
       }
       .studio__failure {
         position: sticky;
-        top: 168px;
+        top: 144px;
         background: var(--ngx-color-accent, #ffd3a8);
         color: var(--ngx-color-deep, #152340);
         justify-content: space-between;
@@ -255,7 +284,7 @@ import { DocumentEditorComponent } from './document-editor.component';
       }
       .studio__outline {
         position: sticky;
-        top: 184px;
+        top: 168px;
       }
       .studio--preview {
         grid-template-columns: minmax(0, 1fr) clamp(265px, 23vw, 326px);
@@ -272,6 +301,12 @@ import { DocumentEditorComponent } from './document-editor.component';
         overflow-wrap: anywhere;
         padding: clamp(16px, 2vw, 32px) clamp(20px, 5vw, 76px);
         min-height: 65dvh;
+      }
+      :host-context([data-ngx-theme^='rewind']) .studio__meta span {
+        color: var(--ngx-color-secondary);
+      }
+      :host-context([data-ngx-theme^='rewind']) h1 {
+        font-size: clamp(2rem, 3vw, 2.5rem);
       }
       .studio__meta {
         justify-content: space-between;

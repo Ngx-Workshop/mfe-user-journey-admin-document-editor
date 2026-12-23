@@ -44,6 +44,15 @@ import { IsDeviconPipe, MenuDeviconComponent } from '../../components/devicon.co
         <h2 class="section-card__title">
           {{ section().sectionTitle }}
         </h2>
+        @if (compact()) {
+          <span class="section-card__hint">
+            @if (active()) {
+              {{ count() }}
+            } @else {
+              <mat-icon>chevron_right</mat-icon>
+            }
+          </span>
+        }
         <p class="section-card__description">
           {{ section().sectionDescription }}
         </p>
@@ -175,6 +184,21 @@ import { IsDeviconPipe, MenuDeviconComponent } from '../../components/devicon.co
         height: 24px;
         --devicon-size: 24px !important;
       }
+      .section-card__hint {
+        position: absolute;
+        right: 16px;
+        top: 50%;
+        transform: translateY(-50%);
+        font: 500 13px var(--ngx-font-mono);
+      }
+      .section-card:is(:hover, :focus-within) .section-card__hint {
+        visibility: hidden;
+      }
+      @media (hover: none) {
+        .section-card__hint {
+          display: none;
+        }
+      }
       .section-card--active {
         background: var(--ngx-color-tint, var(--ngx-color-surface-low));
       }
@@ -189,6 +213,7 @@ import { IsDeviconPipe, MenuDeviconComponent } from '../../components/devicon.co
 })
 export class SectionCardComponent {
   readonly compact = input(false);
+  readonly count = input(0);
   readonly active = input(false);
   readonly section = input.required<SectionDto>();
   readonly deleteSection = output<SectionDto>();

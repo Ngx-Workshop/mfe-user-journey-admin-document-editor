@@ -1,5 +1,5 @@
 import { NgOptimizedImage } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
@@ -24,6 +24,7 @@ import { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
     <article class="workshop-card">
       <a
         class="workshop-card__link"
+        [class.workshop-card__recent]="recent()"
         [routerLink]="[
           '../',
           workshop().workshopDocumentGroupId,
@@ -45,7 +46,7 @@ import { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
               <img
                 class="workshop-card__image"
                 [ngSrc]="workshop().thumbnail | optimizeCloudinaryUrl"
-                [alt]="workshop().name"
+                alt=""
                 fill
               />
             }
@@ -57,7 +58,9 @@ import { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
         <p class="workshop-card__level">Level {{ level() }}</p>
         <span class="workshop-card__count"
           >{{ workshop().workshopDocuments.length }}
-          {{ workshop().workshopDocuments.length === 1 ? 'page' : 'pages' }}</span
+          <span class="workshop-card__unit">{{
+            workshop().workshopDocuments.length === 1 ? 'page' : 'pages'
+          }}</span></span
         >
       </a>
       <div class="workshop-card__actions">
@@ -69,16 +72,6 @@ import { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
           [title]="'Edit ' + workshop().name"
           ><mat-icon>edit</mat-icon></a
         >
-        <button
-          matIconButton
-          class="workshop-card__delete"
-          type="button"
-          [attr.aria-label]="'Delete ' + workshop().name"
-          [title]="'Delete ' + workshop().name"
-          (click)="deleteWorkshop.emit(workshop())"
-        >
-          <mat-icon>delete_outline</mat-icon>
-        </button>
         <ng-content />
       </div>
     </article>
@@ -100,11 +93,30 @@ import { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
         min-width: 0;
         display: grid;
         align-items: center;
-        grid-template-columns: 32px minmax(0, 1fr) 88px 80px;
+        grid-template-columns: minmax(0, 1fr) 108px 90px;
         gap: 14px;
         color: var(--ngx-color-text);
         text-decoration: none;
         padding: 14px 4px;
+        min-height: 58px;
+      }
+      .workshop-card__recent {
+        color: var(--ngx-color-secondary);
+      }
+      @media (min-width: 1101px) {
+        .workshop-card .workshop-card__artwork {
+          display: none;
+        }
+        .workshop-card__unit {
+          position: absolute;
+          clip-path: inset(50%);
+        }
+        .workshop-card__count {
+          padding-inline-start: 16px;
+        }
+        .workshop-card__actions {
+          gap: 20px;
+        }
       }
       .workshop-card__artwork {
         position: relative;
@@ -138,6 +150,7 @@ import { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
         color: var(--ngx-color-primary);
       }
       .workshop-card__actions {
+        opacity: 1;
         color: var(--ngx-color-muted);
       }
       @media (max-width: 1100px) {
@@ -171,5 +184,5 @@ export class WorkshopCardComponent {
   readonly workshop = input.required<WorkshopDto>();
   readonly level = computed(() => this.workshop().level ?? 1);
 
-  readonly deleteWorkshop = output<WorkshopDto>();
+  readonly recent = input(false);
 }

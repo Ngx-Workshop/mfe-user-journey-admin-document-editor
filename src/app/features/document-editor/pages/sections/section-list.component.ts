@@ -43,7 +43,7 @@ import { SectionCardComponent } from './section-card.component';
             routerLink="../../"
             [queryParams]="{ manage: 1 }"
             aria-label="Manage sections"
-            ><mat-icon>settings</mat-icon></a
+            ><mat-icon>more_horiz</mat-icon></a
           >
         </h2>
         @for (section of sections$ | async; track section._id) {
@@ -51,6 +51,7 @@ import { SectionCardComponent } from './section-card.component';
             [section]="section"
             [compact]="true"
             [active]="section._id === active()"
+            [count]="count()"
             (deleteSection)="deleteSection($event)"
           />
         }
@@ -108,6 +109,16 @@ import { SectionCardComponent } from './section-card.component';
       .sections > a {
         margin: 12px 0 0;
       }
+      @media (min-width: 941px) {
+        .sections > a {
+          display: flex;
+          width: 100%;
+          justify-content: start;
+          border-top: 1px solid var(--ngx-color-border);
+          border-radius: 0;
+          min-height: 60px;
+        }
+      }
       @media (max-width: 940px) {
         .sections {
           display: flex;
@@ -160,6 +171,7 @@ import { SectionCardComponent } from './section-card.component';
 })
 export class SectionListComponent {
   readonly compact = input(false);
+  readonly count = input(0);
   readonly active = input('');
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

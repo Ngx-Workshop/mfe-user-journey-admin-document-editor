@@ -10,3 +10,9 @@ Migrate the administrator journey to the Admin – Document Editor Figma frames 
 ## Constitution Check
 
 Use Angular standalone views, Material, typed requests and route tests. Retain current slugs, Mongo IDs, block JSON and federation pins. No publication state is implied.
+
+## Beta UI review · 2026-12-22
+
+[Document Editor](https://www.figma.com/design/v0kXPnSMndXtWj4t5h24c0/NGX-Workshop?node-id=78-39270)
+
+The active section had no count, the resume card omitted the page position and row thumbnails crowded long titles. Delete sat next to Edit. The form lacked a destination picker and buried the asset picker in a field. The lesson bar and outline used different offsets from the admin header.

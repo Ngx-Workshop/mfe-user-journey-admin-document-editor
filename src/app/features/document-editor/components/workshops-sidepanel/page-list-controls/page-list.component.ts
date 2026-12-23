@@ -1,3 +1,4 @@
+import { authoringActions } from '../../authoring-actions';
 import { ChangeDetectionStrategy } from '@angular/core';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
@@ -42,7 +43,8 @@ import { DeletePageModalComponent } from './modals/delete-page-modal/delete-page
         <h2>{{ title() }}</h2>
       </div>
       <h3>
-        Workshop outline <small>{{ documents().length }} items</small>
+        Workshop outline
+        <small>{{ documents().length.toString().padStart(2, '0') }} items</small>
       </h3>
       <nav
         aria-label="Workshop outline"
@@ -76,7 +78,7 @@ import { DeletePageModalComponent } from './modals/delete-page-modal/delete-page
               <div>
                 {{ item.name }}
                 <small
-                  >{{ i + 1 }} &nbsp; · &nbsp;
+                  >{{ (i + 1).toString().padStart(2, '0') }} &nbsp; · &nbsp;
                   {{
                     item.kind === 'PAGE'
                       ? 'Lesson'
@@ -143,6 +145,7 @@ import { DeletePageModalComponent } from './modals/delete-page-modal/delete-page
     </aside>
   `,
   styles: [
+    authoringActions,
     `
       :host {
         display: block;
@@ -155,8 +158,16 @@ import { DeletePageModalComponent } from './modals/delete-page-modal/delete-page
         border-radius: var(--ngx-radius, 14px);
         display: flex;
         flex-direction: column;
-        max-height: calc(100dvh - 178px);
         font-family: var(--ngx-font-body);
+        max-height: calc(100dvh - 192px);
+      }
+      @media (min-width: 901px) {
+        .outline {
+          min-height: min(884px, calc(100dvh - 192px));
+        }
+        nav {
+          flex: 1;
+        }
       }
       .outline__head {
         padding: 16px 22px 22px;
@@ -230,11 +241,18 @@ import { DeletePageModalComponent } from './modals/delete-page-modal/delete-page
         background: var(--ngx-color-tint, var(--ngx-color-surface-low));
         color: var(--ngx-color-primary);
       }
+      .outline__row--active button {
+        color: inherit;
+      }
+      :host-context([data-ngx-theme^='rewind']) .outline__head span {
+        color: var(--ngx-color-secondary);
+      }
       .outline__row--active small {
         color: inherit;
       }
       :host-context([data-ngx-theme^='rewind']) .outline__row--active {
         color: var(--ngx-color-deep);
+        border-color: transparent;
       }
       .cdk-drag-handle {
         cursor: grab;

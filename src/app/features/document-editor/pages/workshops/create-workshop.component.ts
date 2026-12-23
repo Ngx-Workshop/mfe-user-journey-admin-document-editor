@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy } from '@angular/core';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { WorkshopDto } from '@tmdjr/document-contracts';
+import { SectionDto, WorkshopDto } from '@tmdjr/document-contracts';
 import { FormBuilder, FormControl, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -33,6 +33,9 @@ import { WorkshopFormComponent } from './workshop-form.component';
     [form]="form"
     [firstTitle]="firstTitle"
     [section]="sectionTitle()"
+    [sectionId]="sectionId()"
+    [sections]="sections()"
+    (sectionChange)="changeSection($event)"
     [retryTitle]="!!renamePending()"
     (rename)="renameFirst()"
     (save)="save()"
@@ -48,7 +51,8 @@ export class CreateWorkshopComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly workshopReload = new Subject<void>();
-  private readonly sectionId = signal('');
+  readonly sectionId = signal('');
+  readonly sections = signal<SectionDto[]>([]);
   private readonly workshopId = signal<string | null>(null);
   private readonly sortId = signal(0);
   readonly firstTitle = new FormControl('Getting started', {
@@ -79,19 +83,21 @@ export class CreateWorkshopComponent {
         switchMap(([params]) => {
           const sectionId = params.get('section') ?? '';
           const workshopId = params.get('workshopId');
+          const keepDraft = this.sectionId() && !this.editing() && !workshopId && !this.saved();
           this.sectionId.set(sectionId);
-          this.firstTitle.reset();
+          if (!keepDraft) this.firstTitle.reset();
           this.renamePending.set(null);
           this.workshopId.set(workshopId);
           this.workshopLoaded.set(false);
           this.saved.set(false);
           this.error.set('');
-          this.form.reset({
-            name: '',
-            summary: '',
-            thumbnail: '',
-            level: 1,
-          });
+          if (!keepDraft)
+            this.form.reset({
+              name: '',
+              summary: '',
+              thumbnail: '',
+              level: 1,
+            });
           this.form.controls.thumbnail.setValidators(
             workshopId === null ? [] : [Validators.required, Validators.pattern(/\S/)]
           );
@@ -100,6 +106,7 @@ export class CreateWorkshopComponent {
           return this.navigation.getSections().pipe(
             take(1),
             switchMap((sections) => {
+              this.sections.set(sections);
               const current = sections.find((section) => section._id === sectionId);
               this.sectionTitle.set(current?.sectionTitle ?? '');
               if (!current) {
@@ -137,6 +144,11 @@ export class CreateWorkshopComponent {
         }
         this.workshopLoaded.set(true);
       });
+  }
+
+  changeSection(id: string): void {
+    if (this.editing() || this.saved() || this.saving() || id === this.sectionId()) return;
+    void this.router.navigate([id, 'create-workshop'], { relativeTo: this.route.parent });
   }
 
   retryWorkshop(): void {

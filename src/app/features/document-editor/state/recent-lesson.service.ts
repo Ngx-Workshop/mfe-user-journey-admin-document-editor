@@ -29,6 +29,8 @@ export class RecentLessonService {
     const [id, pageId] = value?.split('/') ?? [];
     const workshop = workshops.find((item) => item._id === id);
     const page = workshop?.workshopDocuments.find((item) => item._id === pageId);
-    return workshop && page ? { workshop, page } : undefined;
+    if (!workshop || !page) return;
+    const pages = [...workshop.workshopDocuments].sort((a, b) => a.sortId - b.sortId);
+    return { workshop, page, position: String(pages.indexOf(page) + 1).padStart(2, '0') };
   }
 }

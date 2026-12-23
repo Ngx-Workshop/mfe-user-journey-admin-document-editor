@@ -61,32 +61,49 @@ import { reorder } from '../../../utils/ordering';
           @let i = workshops().indexOf(item);
           <div class="order__row" cdkDrag>
             <mat-icon cdkDragHandle [class.order__disabled]="filter()">drag_indicator</mat-icon>
-            <span class="order__number">{{ i + 1 }}</span>
-            <ngx-workshop-card [workshop]="item" (deleteWorkshop)="remove.emit($event)">
+            <span class="order__number">{{ (i + 1).toString().padStart(2, '0') }}</span>
+            <ngx-workshop-card [workshop]="item" [recent]="item._id === recentId()">
               <button
                 matIconButton
+                type="button"
                 [matMenuTriggerFor]="actions"
-                [attr.aria-label]="'Reorder ' + item.name"
-                [disabled]="pending() || !!filter()"
+                [attr.aria-label]="'Actions for ' + item.name"
+                [disabled]="pending()"
+                #trigger
               >
                 <mat-icon>more_horiz</mat-icon>
               </button>
-              <mat-menu #actions="matMenu">
-                <button mat-menu-item [disabled]="!i" (click)="move(i, i - 1)">Move up</button>
+              <mat-menu #actions="matMenu" class="ngx-design-system-overlay">
+                @if (!filter()) {
+                  <button mat-menu-item [disabled]="!i" (click)="move(i, i - 1)">
+                    Move up
+                  </button>
+                  <button
+                    mat-menu-item
+                    [disabled]="i === workshops().length - 1"
+                    (click)="move(i, i + 1)"
+                  >
+                    Move down
+                  </button>
+                  <button mat-menu-item [disabled]="!i" (click)="move(i, 0)">
+                    Move to top
+                  </button>
+                  <button
+                    mat-menu-item
+                    [disabled]="i === workshops().length - 1"
+                    (click)="move(i, workshops().length - 1)"
+                  >
+                    Move to bottom
+                  </button>
+                }
                 <button
                   mat-menu-item
-                  [disabled]="i === workshops().length - 1"
-                  (click)="move(i, i + 1)"
+                  type="button"
+                  class="workshop-card__delete"
+                  [attr.aria-label]="'Delete ' + item.name"
+                  (click)="trigger.focus(); remove.emit(item)"
                 >
-                  Move down
-                </button>
-                <button mat-menu-item [disabled]="!i" (click)="move(i, 0)">Move to top</button>
-                <button
-                  mat-menu-item
-                  [disabled]="i === workshops().length - 1"
-                  (click)="move(i, workshops().length - 1)"
-                >
-                  Move to bottom
+                  <mat-icon>delete_outline</mat-icon>Delete workshop
                 </button>
               </mat-menu>
             </ngx-workshop-card>
@@ -102,13 +119,16 @@ import { reorder } from '../../../utils/ordering';
         }
       </div>
       <footer>
-        <small role="status">{{
-          pending()
-            ? 'Saving order…'
-            : filter()
-              ? 'Clear search to reorder.'
-              : 'Drag to reorder or use the row menu.'
-        }}</small>
+        <small role="status"
+          ><mat-icon>info</mat-icon>
+          {{
+            pending()
+              ? 'Saving order…'
+              : filter()
+                ? 'Clear search to reorder.'
+                : 'Drag to reorder or use the row menu.'
+          }}</small
+        >
         <mat-paginator
           [length]="matches().length"
           [pageIndex]="current()"
@@ -155,12 +175,23 @@ import { reorder } from '../../../utils/ordering';
         color: var(--ngx-color-muted);
         font-size: 0.87rem;
       }
+      header span {
+        padding: 6px 16px;
+        background: var(--ngx-color-surface-low);
+        border-radius: var(--ngx-radius, 6px);
+        font: 500 13px var(--ngx-font-body);
+      }
       label {
+        width: min(360px, 100%);
         border: 1px solid var(--ngx-color-outline);
         padding: 10px 14px;
         border-radius: var(--ngx-radius, 8px);
         margin-left: auto;
         max-width: 100%;
+      }
+      input::placeholder {
+        color: var(--ngx-color-muted);
+        opacity: 1;
       }
       label:focus-within {
         outline: 2px solid var(--ngx-color-primary);
@@ -181,7 +212,7 @@ import { reorder } from '../../../utils/ordering';
       }
       .order__labels {
         display: grid;
-        grid-template-columns: 84px 1fr 102px 216px;
+        grid-template-columns: 84px 1fr 122px 184px;
         padding: 16px 20px;
         font:
           0.78rem 'IBM Plex Mono',
@@ -212,6 +243,9 @@ import { reorder } from '../../../utils/ordering';
         padding-block: 6px;
       }
       small {
+        display: flex;
+        align-items: center;
+        gap: 8px;
         font-size: 0.85rem;
       }
       @media (max-width: 1100px) {
@@ -243,6 +277,7 @@ import { reorder } from '../../../utils/ordering';
 })
 export class WorkshopListControlsComponent {
   readonly workshops = input<WorkshopDto[]>([]);
+  readonly recentId = input('');
   readonly section = input('');
   readonly remove = output<WorkshopDto>();
   readonly size = 6;

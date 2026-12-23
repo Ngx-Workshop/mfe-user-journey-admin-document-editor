@@ -170,7 +170,7 @@ describe('Workshop authoring pages', () => {
       '.workshop-card__actions'
     ) as HTMLElement;
     const remove = card.querySelector(
-      '.workshop-card__delete'
+      '[aria-label="Actions for Types"]'
     ) as HTMLButtonElement;
     const sidebar = harness.routeNativeElement?.querySelector(
       'ngx-workshop-list-control'
@@ -178,7 +178,9 @@ describe('Workshop authoring pages', () => {
     expect(create.getAttribute('href')).toBe(createUrl);
     expect(edit.getAttribute('href')).toBe(editUrl);
     expect(edit.getAttribute('aria-label')).toBe('Edit Types');
-    expect(remove.getAttribute('aria-label')).toBe('Delete Types');
+    expect(remove.getAttribute('aria-label')).toBe(
+      'Actions for Types'
+    );
     expect(remove.type).toBe('button');
     expect(actions.parentElement).toBe(card);
     expect(editorLink.parentElement).toBe(card);
@@ -223,7 +225,12 @@ describe('Workshop authoring pages', () => {
     const cards =
       harness.routeNativeElement?.querySelectorAll('.workshop-card');
     expect(cards?.length).toBe(2);
-    const remove = cards?.[1].querySelector(
+    const trigger = cards?.[1].querySelector(
+      '[aria-label="Actions for Other"]'
+    ) as HTMLButtonElement;
+    trigger.click();
+    await harness.fixture.whenStable();
+    const remove = document.querySelector(
       '.workshop-card__delete'
     ) as HTMLButtonElement;
     expect(remove.getAttribute('aria-label')).toBe('Delete Other');
@@ -260,7 +267,7 @@ describe('Workshop authoring pages', () => {
     cancel.click();
     await harness.fixture.whenStable();
     expect(TestBed.inject(MatDialog).openDialogs.length).toBe(0);
-    expect(document.activeElement).toBe(remove);
+    expect(document.activeElement).toBe(trigger);
     expect(router.url).toBe(catalogUrl);
     expect(
       harness.routeNativeElement?.querySelectorAll('.workshop-card')
@@ -280,6 +287,12 @@ describe('Workshop authoring pages', () => {
     await navigating;
     (
       harness.routeNativeElement?.querySelector(
+        '[aria-label="Actions for Types"]'
+      ) as HTMLButtonElement
+    ).click();
+    await harness.fixture.whenStable();
+    (
+      document.querySelector(
         '.workshop-card__delete'
       ) as HTMLButtonElement
     ).click();
@@ -336,13 +349,21 @@ describe('Workshop authoring pages', () => {
     expect(
       view.querySelector('.workshop-card__title')?.textContent
     ).toContain('Signals');
-    expect(
-      (
-        view.querySelector(
-          '[aria-label="Reorder Signals"]'
-        ) as HTMLButtonElement
-      ).disabled
-    ).toBeTrue();
+    (
+      view.querySelector(
+        '[aria-label="Actions for Signals"]'
+      ) as HTMLButtonElement
+    ).click();
+    await harness.fixture.whenStable();
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu.textContent).not.toContain('Move');
+    expect(menu.textContent).toContain('Delete workshop');
+    (
+      view.querySelector(
+        '[aria-label="Actions for Signals"]'
+      ) as HTMLButtonElement
+    ).click();
+    await harness.fixture.whenStable();
     input.value = '';
     input.dispatchEvent(new Event('input'));
     await harness.fixture.whenStable();
@@ -413,6 +434,30 @@ describe('Workshop authoring pages', () => {
         ?.querySelector('.workshop-card__link')
         ?.getAttribute('href')
     ).toBe(`/document-editor/${section._id}/renamed/page-1`);
+  });
+
+  it('keeps a new workshop draft when changing its destination section', async () => {
+    navigation.addSection({
+      ...section,
+      _id: 'other',
+      sectionTitle: 'Other',
+    });
+    const component = await openPage();
+    component.form.controls.name.setValue('Draft name');
+    component.firstTitle.setValue('First lesson');
+    const select =
+      harness.routeNativeElement!.querySelector('select')!;
+    select.value = 'other';
+    select.dispatchEvent(new Event('change'));
+    await harness.fixture.whenStable();
+    http
+      .expectOne('/api/documents/navigation/workshops?section=other')
+      .flush([]);
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/document-editor/other/create-workshop');
+    expect(component.form.controls.name.value).toBe('Draft name');
+    expect(component.firstTitle.value).toBe('First lesson');
+    expect(component.sectionTitle()).toBe('Other');
   });
 
   it('requires a level from 1 to 20 and sends the selected level on creation', async () => {
@@ -497,14 +542,12 @@ describe('Workshop authoring pages', () => {
     });
     rename.flush(created);
     await flushInitialPage([workshop, created]);
-    http
-      .expectOne('/api/documents/workshop/page-1')
-      .flush({
-        _id: 'page-1',
-        name: 'Getting started',
-        html: '[]',
-        sortId: 0,
-      });
+    http.expectOne('/api/documents/workshop/page-1').flush({
+      _id: 'page-1',
+      name: 'Getting started',
+      html: '[]',
+      sortId: 0,
+    });
     await harness.fixture.whenStable();
     expect(router.url).toBe(
       '/document-editor/' + section._id + '/new-workshop/page-1'
@@ -571,14 +614,12 @@ describe('Workshop authoring pages', () => {
       )
       .flush(created);
     await flushInitialPage([created]);
-    http
-      .expectOne('/api/documents/workshop/page-1')
-      .flush({
-        _id: 'page-1',
-        name: 'Getting started',
-        html: '[]',
-        sortId: 0,
-      });
+    http.expectOne('/api/documents/workshop/page-1').flush({
+      _id: 'page-1',
+      name: 'Getting started',
+      html: '[]',
+      sortId: 0,
+    });
     await harness.fixture.whenStable();
     await harness.navigateByUrl(catalogUrl);
     expect(router.url).toBe(catalogUrl);
@@ -919,14 +960,12 @@ describe('Workshop authoring pages', () => {
       if (editing) await flushCatalog([saved]);
       else await flushInitialPage([saved]);
       if (!editing) {
-        http
-          .expectOne('/api/documents/workshop/page-1')
-          .flush({
-            _id: 'page-1',
-            name: 'Getting started',
-            html: '[]',
-            sortId: 0,
-          });
+        http.expectOne('/api/documents/workshop/page-1').flush({
+          _id: 'page-1',
+          name: 'Getting started',
+          html: '[]',
+          sortId: 0,
+        });
         await harness.fixture.whenStable();
         await harness.navigateByUrl(catalogUrl);
       }

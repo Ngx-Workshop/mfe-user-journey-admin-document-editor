@@ -11,3 +11,11 @@ Implemented the [Admin document editor designs](https://www.figma.com/design/v0k
 ## Delivery and remaining integration checks
 
 Deploy service-document for activity relinking and mfe-shell-admin for themes and viewer clients before the remote. No editor version change or new package publication is needed. Verify a disposable workshop through the authenticated shell, including a custom block round trip, reload after relinking an activity, and failed-save recovery. No production writes, live database verification or deployment checks were performed. A full browser reload can discard unsaved work if the warning is ignored.
+
+## Beta UI review · 2026-12-22
+
+Use the authorized catalog for counts and resume position. Keep deletion behind a labelled menu with the existing name confirmation. Preserve draft fields when changing section on creation, keep the section fixed on edit and group thumbnail and form actions. Align the lesson bar, numbering and outline to the 72px admin header.
+
+The production build and layout check passed. Tests ran with Angular AOT and Jasmine in JSDOM because local browser serving was unavailable. 157 of 160 Jasmine checks passed, including section switching and row actions. The same section focus, dialog focus and DataTransfer checks also failed on the unmodified baseline. The production build keeps script and style optimization and loads fonts through the existing stylesheet links, matching the other authoring remotes.
+
+The shared header owns the 72px navigation bar and active menu. The admin shell resets scroll between authoring paths. Service contracts are unchanged.

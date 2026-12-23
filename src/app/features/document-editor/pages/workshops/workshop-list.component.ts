@@ -1,3 +1,4 @@
+import { authoringActions } from '../../components/authoring-actions';
 import { AsyncPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -44,7 +45,11 @@ export { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
           }
         </header>
         <div class="library__grid">
-          <ngx-section-list [compact]="true" [active]="vm.section?._id ?? ''" />
+          <ngx-section-list
+            [compact]="true"
+            [count]="vm.workshops.length"
+            [active]="vm.section?._id ?? ''"
+          />
           <div class="library__content">
             @if (vm.section; as section) {
               <section class="library__resume">
@@ -53,7 +58,16 @@ export { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
                   <div>
                     <span>Recent workshop</span>
                     <h2>{{ last.workshop.name }}</h2>
-                    <p>{{ last.page.name }}</p>
+                    <p>
+                      {{
+                        last.page.kind === 'CODING_LAB'
+                          ? 'Coding lab'
+                          : last.page.kind === 'ASSESSMENT_TEST'
+                            ? 'Assessment'
+                            : 'Lesson'
+                      }}
+                      {{ last.position }} &nbsp; / &nbsp; {{ last.page.name }}
+                    </p>
                   </div>
                   <a
                     mat-flat-button
@@ -76,6 +90,7 @@ export { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
               </section>
               <ngx-workshop-list-control
                 [workshops]="vm.workshops"
+                [recentId]="vm.last?.workshop?._id ?? ''"
                 [section]="section.sectionTitle"
                 (remove)="deleteWorkshop($event)"
               />
@@ -88,6 +103,7 @@ export { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
     }
   `,
   styles: [
+    authoringActions,
     `
       :host {
         display: block;
@@ -110,7 +126,17 @@ export { OptimizeCloudinaryUrlPipe } from './optimize-cloudinary-url.pipe';
         flex-wrap: wrap;
       }
       .library__heading {
-        margin-bottom: 32px;
+        margin-bottom: 36px;
+      }
+      .library__heading a,
+      .library__resume a {
+        min-width: min(210px, 100%);
+      }
+      :host-context([data-ngx-theme^='rewind']) h1 {
+        font-size: clamp(2rem, 3.2vw, 2.8rem);
+      }
+      :host-context([data-ngx-theme^='rewind']) .library__heading span {
+        color: var(--ngx-color-secondary);
       }
       .library__grid {
         display: grid;
