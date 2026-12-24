@@ -89,7 +89,7 @@ export class DocumentApiService {
   }
 
   getSection(id: string) {
-    return this.httpClient.get<SectionDto>(
+    return this.httpClient.get<SectionDto & { entryAssessmentId?: string }>(
       `${this.baseUrl}/navigation/section/${encodeURIComponent(id)}`
     );
   }

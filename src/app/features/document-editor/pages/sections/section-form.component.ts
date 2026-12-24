@@ -8,11 +8,13 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import type { EntryAssessmentOption } from '../../api/assessment-tests-api.service';
 import { MatInputModule } from '@angular/material/input';
 import { IsDeviconPipe, MenuDeviconComponent } from '../../components/devicon.component';
 import { DocumentImagePickerButtonComponent } from '../../components/document-image-picker/document-image-picker-button.component';
 
 type SectionForm = {
+  entryAssessmentId: FormControl<string>;
   sectionTitle: FormControl<string>;
   sectionDescription: FormControl<string>;
   menuSvgPath: FormControl<string>;
@@ -87,6 +89,36 @@ type SectionForm = {
                 rows="4"
               ></textarea>
             </mat-form-field>
+          </div>
+          <div>
+            <label for="entryAssessment">Entry assessment <span aria-hidden="true">*</span></label>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <select matNativeControl id="entryAssessment" formControlName="entryAssessmentId" required>
+                <option value="" disabled>Choose an entry assessment</option>
+                @for (entry of entries(); track entry._id) {
+                  <option [value]="entry._id">{{ entry.name }}</option>
+                }
+              </select>
+              <mat-error>Choose an available entry assessment.</mat-error>
+            </mat-form-field>
+            @if (loadingEntries()) {
+              <p role="status">Loading entry assessments…</p>
+            } @else if (entriesFailed()) {
+              <p role="alert">Could not load entry assessments.</p>
+              <button mat-button type="button" (click)="retryEntries.emit()">Retry</button>
+            } @else if (!entries().length) {
+              <p role="status">No entry assessments available.
+                In <a href="/assessment-tests" target="_blank" rel="noopener">Assessment Tests</a>,
+                mark a Level 1 test as an entry assessment for {{ editing() ? 'this subject' : 'a new subject' }}.
+              </p>
+              <button mat-button type="button" (click)="retryEntries.emit()">Refresh assessments</button>
+            } @else {
+              @if (preview()?.entryAssessmentId && form().controls.entryAssessmentId.hasError('unavailable')) {
+                <p role="alert">The linked test is unavailable. Choose another entry assessment.</p>
+              } @else {
+                <p>Learners must complete this test before starting Level 1.</p>
+              }
+            }
           </div>
           <div class="artwork">
             <h2>Artwork</h2>
@@ -165,7 +197,7 @@ type SectionForm = {
               mat-flat-button
               ngxButton
               type="submit"
-              [disabled]="form().invalid || locked"
+              [disabled]="form().invalid || locked || loadingEntries() || entriesFailed()"
             >
               {{
                 editing()
@@ -237,6 +269,7 @@ type SectionForm = {
         line-height: 1.5;
         color: var(--ngx-color-muted);
       }
+      mat-form-field + p { margin-top: 8px; }
       .artwork p {
         margin-top: 8px;
       }
@@ -298,6 +331,10 @@ type SectionForm = {
   ],
 })
 export class SectionFormComponent {
+  readonly entries = input.required<readonly EntryAssessmentOption[]>();
+  readonly loadingEntries = input(false);
+  readonly entriesFailed = input(false);
+  readonly retryEntries = output<void>();
   readonly editing = input(false);
   readonly saving = input(false);
   readonly error = input('');

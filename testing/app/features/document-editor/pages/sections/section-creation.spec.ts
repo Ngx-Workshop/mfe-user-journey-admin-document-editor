@@ -11,7 +11,8 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SectionDto } from '@tmdjr/document-contracts';
 import { Asset, provideAssetManager } from '@tmdjr/ngx-asset-manager';
-import { firstValueFrom } from 'rxjs';
+import { AssessmentTestsApiService } from '../../../../../../src/app/features/document-editor/api/assessment-tests-api.service';
+import { of, Subject, throwError, firstValueFrom } from 'rxjs';
 import { Routes } from '../../../../../../src/app/app.routes';
 import { CreateSectionComponent } from '../../../../../../src/app/features/document-editor/pages/sections/create-section.component';
 import { SectionListComponent } from '../../../../../../src/app/features/document-editor/pages/sections/section-list.component';
@@ -22,7 +23,10 @@ describe('Section authoring', () => {
   let http: HttpTestingController;
   let navigation: NavigationService;
   let router: Router;
-  const section: SectionDto = {
+  const entryAssessmentId = '670000000000000000000001';
+  const newEntryId = '670000000000000000000002';
+  const section: SectionDto & { entryAssessmentId: string } = {
+    entryAssessmentId,
     _id: '507f1f77bcf86cd799439011',
     sectionTitle: 'TypeScript',
     sectionDescription: 'Learn TypeScript.\nBuild typed workshops.',
@@ -69,6 +73,25 @@ describe('Section authoring', () => {
         provideAssetManager(),
       ],
     }).compileComponents();
+    spyOn(
+      TestBed.inject(AssessmentTestsApiService),
+      'entryOptions'
+    ).and.returnValue(
+      of([
+        {
+          _id: entryAssessmentId,
+          subject: section._id,
+          name: 'TypeScript basics',
+          forNewSubject: false,
+        },
+        {
+          _id: newEntryId,
+          subject: '670000000000000000000003',
+          name: 'First steps',
+          forNewSubject: true,
+        },
+      ])
+    );
     http = TestBed.inject(HttpTestingController);
     navigation = TestBed.inject(NavigationService);
     router = TestBed.inject(Router);
@@ -93,12 +116,16 @@ describe('Section authoring', () => {
     await harness.fixture.whenStable();
   }
 
-  async function openPage(): Promise<CreateSectionComponent> {
+  async function openPage(
+    select = true
+  ): Promise<CreateSectionComponent> {
     const component = await harness.navigateByUrl(
       '/document-editor/create-section',
       CreateSectionComponent
     );
     http.expectNone('/api/uploader/folders');
+    if (select)
+      component.form.controls.entryAssessmentId.setValue(newEntryId);
     return component;
   }
 
@@ -113,6 +140,77 @@ describe('Section authoring', () => {
     await harness.fixture.whenStable();
     return component;
   }
+
+  it('requires an eligible selection and filters by subject', async () => {
+    const component = await openPage(false);
+    component.form.controls.sectionTitle.setValue('New subject');
+    expect(component.entries().map((entry) => entry._id)).toEqual([
+      newEntryId,
+    ]);
+    component.create();
+    component.form.controls.entryAssessmentId.setValue(
+      entryAssessmentId
+    );
+    component.create();
+    http.expectNone(endpoint);
+    expect(component.form.invalid).toBeTrue();
+    const editing = await openEditPage();
+    expect(editing.entries().map((entry) => entry._id)).toEqual([
+      entryAssessmentId,
+    ]);
+    expect(editing.form.controls.entryAssessmentId.value).toBe(
+      entryAssessmentId
+    );
+  });
+  it('restores a linked test even when options arrive after the section', async () => {
+    const options = new Subject<
+      {
+        _id: string;
+        subject: string;
+        name: string;
+        forNewSubject: boolean;
+      }[]
+    >();
+    (
+      TestBed.inject(AssessmentTestsApiService)
+        .entryOptions as jasmine.Spy
+    ).and.returnValue(options);
+    const component = await openEditPage();
+    expect(component.form.invalid).toBeTrue();
+    options.next([
+      {
+        _id: entryAssessmentId,
+        subject: section._id,
+        name: 'TypeScript basics',
+        forNewSubject: false,
+      },
+    ]);
+    options.complete();
+    await harness.fixture.whenStable();
+    expect(component.form.valid).toBeTrue();
+    const select =
+      harness.routeNativeElement!.querySelector<HTMLSelectElement>(
+        '#entryAssessment'
+      )!;
+    expect(select.selectedOptions[0].textContent?.trim()).toBe(
+      'TypeScript basics'
+    );
+  });
+
+  it('keeps creation blocked on failure and empty results', async () => {
+    const options = TestBed.inject(AssessmentTestsApiService)
+      .entryOptions as jasmine.Spy;
+    options.and.returnValues(
+      throwError(() => new Error()),
+      of([])
+    );
+    const component = await openPage(false);
+    expect(component.entriesFailed()).toBeTrue();
+    component.loadEntries();
+    expect(component.entriesFailed()).toBeFalse();
+    expect(component.entries()).toEqual([]);
+    expect(component.form.invalid).toBeTrue();
+  });
 
   it('filters the management list by title or description and clears an empty result', async () => {
     navigation.addSection(section);
@@ -241,12 +339,14 @@ describe('Section authoring', () => {
     const component = await openEditPage();
     expect(component.editing()).toBeTrue();
     expect(component.form.getRawValue()).toEqual({
+      entryAssessmentId,
       sectionTitle: 'TypeScript',
       sectionDescription: section.sectionDescription,
       menuSvgPath: '/menu.svg',
       headerSvgPath: '/header.svg',
     });
     const values = {
+      entryAssessmentId,
       sectionTitle: 'Renamed',
       sectionDescription: 'Updated workshops.\nNew exercises.',
       menuSvgPath: '',
@@ -323,6 +423,7 @@ describe('Section authoring', () => {
     component.create();
     const request = http.expectOne(sectionEndpoint);
     expect(request.request.body).toEqual({
+      entryAssessmentId,
       sectionTitle: section.sectionTitle,
       sectionDescription: '',
       menuSvgPath: section.menuSvgPath,
@@ -498,7 +599,7 @@ describe('Section authoring', () => {
     expect(document.querySelector('mat-dialog-container')).toBeNull();
   });
 
-  it('submits all four fields once and returns to the catalog with the server ID', async () => {
+  it('submits all five fields once and returns to the catalog with the server ID', async () => {
     const component = await openPage();
     const values = {
       sectionTitle: '  TypeScript  ',
@@ -535,6 +636,7 @@ describe('Section authoring', () => {
     const request = http.expectOne(endpoint);
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({
+      entryAssessmentId: newEntryId,
       sectionTitle: 'TypeScript',
       sectionDescription: section.sectionDescription,
       menuSvgPath: '/menu.svg',
@@ -608,6 +710,7 @@ describe('Section authoring', () => {
   it('retains all fields and allows retry after a failed request', async () => {
     const component = await openPage();
     const values = {
+      entryAssessmentId: newEntryId,
       sectionTitle: 'TypeScript',
       sectionDescription: section.sectionDescription,
       menuSvgPath: section.menuSvgPath,

@@ -28,3 +28,5 @@ Follow the local [workflow](../.specify/README.md).
 - [021-static-deployment-cleanup](021-static-deployment-cleanup/spec.md): Static deployment cleanup; helper tests, Actions rollout and live Nginx entrypoints verified.
 
 - [022 Workshop authoring](022-workshop-authoring/spec.md) · [Local verification and rollout](022-workshop-authoring/handoff.md)
+
+- [Entry assessments](023-entry-assessments/spec.md)

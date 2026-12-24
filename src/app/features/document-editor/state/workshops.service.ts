@@ -11,6 +11,7 @@ import {
 } from '@tmdjr/document-contracts';
 import { catchError, map, of, switchMap, take, tap } from 'rxjs';
 import { WorkshopJourneyItem } from '../models/workshop-journey';
+import { AssessmentTestsApiService } from '../api/assessment-tests-api.service';
 import { DocumentApiService } from '../api/document-api.service';
 import { NavigationService } from './navigation.service';
 
@@ -21,6 +22,12 @@ export type { Result } from '../api/document-api.service';
 export class WorkshopEditorService {
   private readonly api = inject(DocumentApiService);
   private readonly navigation = inject(NavigationService);
+
+  private readonly assessments = inject(AssessmentTestsApiService);
+
+  entryAssessments() {
+    return this.assessments.entryOptions();
+  }
 
   getSection(id: string) {
     return this.api.getSection(id);

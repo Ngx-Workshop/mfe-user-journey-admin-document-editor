@@ -329,3 +329,8 @@ The library uses one searchable, paginated list for both opening and ordering wo
 The editor pairs a collapsible outline with the active lesson or linked activity. The shell supplies editable blocks and optional viewerClients via NGX_EDITORJS_OPTIONS. The picker uses the live editor registry. A slash in an empty paragraph opens the picker. The preview query parameter selects the viewer and carries through outline navigation. The remote does not send learner progress or assessment submissions.
 
 The leave guard covers both the editor debounce and the HTTP queue. Failed saves remain in memory with retry and a browser unload warning. A hard reload can still lose pending changes. Opening an unavailable lesson offers a fresh resolve. Metadata changes use the existing creation, rename and sort commands, with separate retries for failed follow-up operations.
+
+
+## Entry assessments
+
+Create and edit require an entry test from the admin-only entry options endpoint. Creation lists reserved subjects, editing lists matching subject IDs. Missing options and failed loads block submission. Existing sections can be linked on edit.
