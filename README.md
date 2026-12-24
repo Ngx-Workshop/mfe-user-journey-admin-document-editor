@@ -27,7 +27,7 @@ Build with npm run build. See the development guide for full prerequisites and c
 
 ## Integration snapshot
 
-Angular/Material 21.1.0, editor-js2 ^21.0.9 and document-contracts 0.0.22.
+Angular/Material 21.1.0, editor-js2 21.1.0 and document-contracts 0.0.22.
 Federation exposes ./Component (default App) and ./Routes (named Routes), with the
 existing internal name ngx-seed-mfe. Preserve these contracts unless deliberately
 migrating the host. The UI's Published label does not implement a publishing lifecycle.

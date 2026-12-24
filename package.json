@@ -37,7 +37,7 @@
     "@angular/cli": "21.1.0",
     "@angular/compiler-cli": "21.1.0",
     "@tmdjr/document-contracts": "0.0.37",
-    "@tmdjr/ngx-editor-js2": "21.0.11",
+    "@tmdjr/ngx-editor-js2": "21.1.0",
     "@tmdjr/ngx-asset-manager": "21.1.0",
     "@tmdjr/ngx-user-metadata": "21.0.7",
     "@tmdjr/ngx-workshop-logger": "0.4.0",

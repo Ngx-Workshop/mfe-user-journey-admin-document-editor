@@ -5,7 +5,7 @@ Source baseline: 1e7a26d · Reviewed 2026-10-01.
 ## Responsibility and stack
 
 Angular 21.1.0 administrator authoring remote for workshop metadata and ordered
-pages. Uses Material/CDK 21.1.0, RxJS 7.8.2, TypeScript ~5.9.3, editor-js2 ^21.0.9
+pages. Uses Material/CDK 21.1.0, RxJS 7.8.2, TypeScript ~5.9.3, editor-js2 21.1.0
 and document-contracts 0.0.34. Federation/build-plus are version 20; compatibility
 with Angular 21 must be checked, not inferred from the package versions.
 

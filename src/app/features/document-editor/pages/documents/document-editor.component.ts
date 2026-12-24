@@ -77,27 +77,6 @@ import {
         display: block;
         min-width: 0;
       }
-      .document-editor {
-        --mat-sys-display-large: 600 1.5rem/1.35 var(--ngx-font-heading);
-        --mat-sys-display-medium: 600 1.2rem/1.4 var(--ngx-font-heading);
-        --mat-sys-display-small: 600 1.05rem/1.4 var(--ngx-font-heading);
-        --mat-sys-body-large: 400 0.95rem/1.65 var(--ngx-font-body);
-        --mat-sys-body-medium: 400 0.9rem/1.65 var(--ngx-font-body);
-        --mat-sys-body-small: 400 0.8rem/1.6 var(--ngx-font-body);
-      }
-      :host ::ng-deep .document-editor ngx-editor-js2 h1 > span[contenteditable] {
-        font: 600 1.5rem/1.35 var(--ngx-font-heading);
-      }
-      :host ::ng-deep .document-editor ngx-editor-js2 h2 > span[contenteditable] {
-        font: 600 1.2rem/1.4 var(--ngx-font-heading);
-      }
-      :host ::ng-deep .document-editor ngx-editor-js2 h3 > span[contenteditable] {
-        font: 600 1.05rem/1.4 var(--ngx-font-heading);
-      }
-      :host ::ng-deep .document-editor ngx-editor-js2 p[contenteditable] {
-        font-size: 0.9rem;
-        line-height: 1.65;
-      }
       .document-editor__starter {
         margin: 24px 0;
         padding: 22px;
@@ -134,12 +113,6 @@ import {
           0.8rem 'IBM Plex Mono',
           monospace;
         text-transform: uppercase;
-      }
-      :host ::ng-deep .document-editor .ngx-editor-js2-block {
-        display: block;
-        max-width: 100%;
-        margin-bottom: 12px;
-        overflow-wrap: anywhere;
       }
       :host ::ng-deep .document-editor p[contenteditable]:empty:before {
         content: 'Start typing…';
