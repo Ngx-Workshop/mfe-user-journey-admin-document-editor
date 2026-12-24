@@ -271,7 +271,7 @@ type SectionForm = {
       .header {
         --devicon-size: 38px;
         padding: 24px 20px;
-        background: var(--ngx-color-tint, var(--ngx-color-surface-low));
+        background: var(--ngx-color-surface-high);
       }
       .header strong {
         font: 400 1.45rem/1.3 var(--ngx-font-heading);

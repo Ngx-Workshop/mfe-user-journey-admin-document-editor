@@ -32,6 +32,14 @@ export class IsDeviconPipe implements PipeTransform {
   `,
   styles: [
     `
+      /* Devicon ships the colored Angular glyph in white. Keep it
+         legible on the section artwork surfaces in both color modes. */
+      :host .devicon-angular-plain.colored {
+        color: var(--devicon-angular-color, #d50064);
+      }
+      :host-context([data-ngx-theme$='-dark']) {
+        --devicon-angular-color: #ff70b2;
+      }
       :host {
         .devicon {
           font-size: 1.6rem;
