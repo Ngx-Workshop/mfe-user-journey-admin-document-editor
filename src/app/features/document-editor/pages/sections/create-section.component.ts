@@ -198,7 +198,10 @@ export class CreateSectionComponent {
         }, but navigation failed. Use Back to Sections to try again.`
       : 'Could not return to sections. Please try again.';
     void this.router
-      .navigate(['.'], { relativeTo: this.route.parent })
+      .navigate(['.'], {
+        relativeTo: this.route.parent,
+        queryParams: { manage: 1 },
+      })
       .then(
         (navigated) => {
           if (!navigated) this.error.set(message);

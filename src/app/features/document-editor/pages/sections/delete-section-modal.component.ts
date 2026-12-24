@@ -1,18 +1,11 @@
+import { authoringActions } from '../../components/authoring-actions';
 import { ChangeDetectionStrategy } from '@angular/core';
 import { NgxButton } from '@tmdjr/ngx-workshop-design-system';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  FormBuilder,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import {
-  MAT_DIALOG_DATA,
-  MatDialogModule,
-  MatDialogRef,
-} from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { SectionDto } from '@tmdjr/document-contracts';
@@ -28,7 +21,8 @@ export interface DeleteSectionDialogData {
   host: { class: 'ngx-design-system ngx-document-design' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ngx-delete-section-modal',
-  imports: [NgxButton,
+  imports: [
+    NgxButton,
     ReactiveFormsModule,
     MatButtonModule,
     MatDialogModule,
@@ -37,37 +31,18 @@ export interface DeleteSectionDialogData {
   ],
   template: `
     <h2 mat-dialog-title>Delete {{ section.sectionTitle }}?</h2>
-    <form
-      [formGroup]="form"
-      (ngSubmit)="deleteSection()"
-      [attr.aria-busy]="saving()"
-    >
+    <form [formGroup]="form" (ngSubmit)="deleteSection()" [attr.aria-busy]="saving()">
       <mat-dialog-content>
-        <p>
-          Only empty sections can be deleted. Move or delete their
-          workshops first.
-        </p>
+        <p>Only empty sections can be deleted. Move or delete their workshops first.</p>
         <p>
           To confirm, type
           <strong>{{ section.sectionTitle }}</strong> below.
         </p>
-        <fieldset
-          class="delete-section__fields"
-          [disabled]="saving() || deleted()"
-        >
-          <mat-form-field
-            class="delete-section__field"
-            appearance="outline"
-          >
+        <fieldset class="delete-section__fields" [disabled]="saving() || deleted()">
+          <mat-form-field class="delete-section__field" appearance="outline">
             <mat-label>Section name</mat-label>
-            <input
-              matInput
-              formControlName="sectionTitle"
-              autocomplete="off"
-            />
-            <mat-error
-              >Enter the section name exactly as shown.</mat-error
-            >
+            <input matInput formControlName="sectionTitle" autocomplete="off" />
+            <mat-error>Enter the section name exactly as shown.</mat-error>
           </mat-form-field>
         </fieldset>
         @if (error()) {
@@ -78,7 +53,9 @@ export interface DeleteSectionDialogData {
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button
-          mat-flat-button ngxButton surface="outline"
+          mat-flat-button
+          ngxButton
+          surface="outline"
           type="button"
           [mat-dialog-close]="undefined"
           [disabled]="saving()"
@@ -86,7 +63,9 @@ export interface DeleteSectionDialogData {
           Cancel
         </button>
         <button
-          mat-flat-button ngxButton surface="outline"
+          mat-flat-button
+          ngxButton
+          surface="outline"
           class="delete-section__button"
           type="submit"
           [disabled]="form.invalid || saving() || deleted()"
@@ -97,7 +76,12 @@ export interface DeleteSectionDialogData {
     </form>
   `,
   styles: [
+    authoringActions,
     `
+      h2,
+      strong {
+        overflow-wrap: anywhere;
+      }
       .delete-section__fields {
         border: 0;
         padding: 0;
@@ -110,9 +94,9 @@ export interface DeleteSectionDialogData {
       .delete-section__error {
         color: var(--ngx-color-error);
       }
-      .delete-section__button:not(:disabled) {
-        color: var(--ngx-color-text);
-        background-color: var(--ngx-color-error);
+      :host .delete-section__button[data-ngx-surface='outline']:not(:disabled) {
+        --button-ink: var(--ngx-color-error);
+        border-color: var(--ngx-color-error);
       }
     `,
   ],
@@ -120,21 +104,15 @@ export interface DeleteSectionDialogData {
 export class DeleteSectionModalComponent {
   private readonly editor = inject(WorkshopEditorService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly dialogRef = inject(
-    MatDialogRef<DeleteSectionModalComponent, boolean>
-  );
-  readonly section =
-    inject<DeleteSectionDialogData>(MAT_DIALOG_DATA).section;
+  private readonly dialogRef = inject(MatDialogRef<DeleteSectionModalComponent, boolean>);
+  readonly section = inject<DeleteSectionDialogData>(MAT_DIALOG_DATA).section;
   readonly saving = signal(false);
   readonly deleted = signal(false);
   readonly error = signal('');
   readonly form = inject(FormBuilder).nonNullable.group(
     { sectionTitle: ['', Validators.required] },
     {
-      validators: MatchStringValidator(
-        'sectionTitle',
-        this.section.sectionTitle
-      ),
+      validators: MatchStringValidator('sectionTitle', this.section.sectionTitle),
     }
   );
 
@@ -158,10 +136,7 @@ export class DeleteSectionModalComponent {
       )
       .subscribe({
         next: (result) => {
-          if (
-            result?.acknowledged !== true ||
-            result.deletedCount !== 1
-          ) {
+          if (result?.acknowledged !== true || result.deletedCount !== 1) {
             this.error.set(
               'The server did not confirm section deletion. Your section has not been removed from the list. Please try again.'
             );

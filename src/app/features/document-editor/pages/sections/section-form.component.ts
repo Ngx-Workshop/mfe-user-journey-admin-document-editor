@@ -1,27 +1,15 @@
-import { NgxActionBar } from '@tmdjr/ngx-workshop-design-system';
-import { DocumentPanelComponent } from '../../components/document-panel.component';
-import { DocumentViewportDirective } from '../../components/document-viewport.directive';
+import { authoringActions } from '../../components/authoring-actions';
+import { sectionPage } from './section-page';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { startWith, switchMap } from 'rxjs';
 import { NgxButton } from '@tmdjr/ngx-workshop-design-system';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  input,
-  output,
-} from '@angular/core';
-import {
-  FormControl,
-  FormGroup,
-  ReactiveFormsModule,
-} from '@angular/forms';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { RouterModule } from '@angular/router';
-import {
-  IsDeviconPipe,
-  MenuDeviconComponent,
-} from '../../components/devicon.component';
+import { IsDeviconPipe, MenuDeviconComponent } from '../../components/devicon.component';
 import { DocumentImagePickerButtonComponent } from '../../components/document-image-picker/document-image-picker-button.component';
 
 type SectionForm = {
@@ -35,8 +23,8 @@ type SectionForm = {
   host: { class: 'ngx-design-system ngx-document-design' },
   selector: 'ngx-section-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgxActionBar, DocumentPanelComponent, DocumentViewportDirective,NgxButton,
-    RouterModule,
+  imports: [
+    NgxButton,
     DocumentImagePickerButtonComponent,
     ReactiveFormsModule,
     MatButtonModule,
@@ -47,204 +35,267 @@ type SectionForm = {
     IsDeviconPipe,
   ],
   template: `
-    <ngx-action-bar [heading]="editing() ? 'Edit Section' : 'Create Section'">      <a
-        [routerLink]="editing() ? '../../' : '../'"
-        mat-flat-button ngxButton surface="outline"
+    <main>
+      <button
+        class="back"
+        mat-button
+        type="button"
+        (click)="returnToSections.emit()"
+        [disabled]="saving()"
       >
-        <mat-icon>arrow_back</mat-icon> Back to Sections</a
+        <mat-icon>arrow_back</mat-icon>Back to sections
+      </button>
+      <header>
+        <h1>{{ editing() ? 'Edit section' : 'New section' }}</h1>
+      </header>
+      @if (loadingSection()) {
+        <p role="status">Loading section…</p>
+      }
+      <form
+        class="section-form__body"
+        [formGroup]="form()"
+        (ngSubmit)="create.emit()"
+        [attr.aria-busy]="saving()"
       >
-</ngx-action-bar>
-    <main class="document-layout"><div class="document-layout__workspace" ngxDocumentViewport><ngx-document-panel heading="Section details" eyebrow="DOCUMENTS / METADATA">
-    @if (loadingSection()) {
-      <p role="status">Loading section…</p>
-    }
-    <form
-      class="section-form__body"
-      [formGroup]="form()"
-      (ngSubmit)="create.emit()"
-      [attr.aria-busy]="saving()"
-    >
-      <fieldset
-        class="section-form__fields"
-        [disabled]="
-          saving() || created() || (editing() && !sectionLoaded())
-        "
-      >
-        <mat-form-field
-          class="section-form__field"
-          appearance="outline"
+        @let locked = saving() || created() || (editing() && !sectionLoaded());
+        <fieldset
+          class="surface section-form__fields"
+          [disabled]="locked"
+          aria-labelledby="section-details"
         >
-          <mat-label>Section name</mat-label>
-          <input
-            matInput
-            formControlName="sectionTitle"
-            maxlength="120"
-          />
-          <mat-hint>For example, TypeScript or Testing</mat-hint>
-          <mat-error
-            >Enter a section name of 1–120 characters.</mat-error
-          >
-        </mat-form-field>
-        <mat-form-field
-          class="section-form__field"
-          appearance="outline"
-        >
-          <mat-label>Section description</mat-label>
-          <textarea
-            matInput
-            formControlName="sectionDescription"
-            rows="4"
-          ></textarea>
-          <mat-hint>Describe the workshops in this section.</mat-hint>
-        </mat-form-field>
-        @if (form().controls.menuSvgPath.value) {
-          @if (form().controls.menuSvgPath.value | isDevicon) {
-            <ngx-menu-devicon
-              class="section-form__icon-preview section-form__menu-icon-preview"
-              role="img"
-              aria-label="Section menu image preview"
-              [icon]="form().controls.menuSvgPath.value"
-              [large]="true"
-            />
-          } @else {
-            <img
-              class="section-form__image-preview section-form__menu-image-preview"
-              [src]="form().controls.menuSvgPath.value"
-              alt="Sections Menu Image Preview"
-            />
+          <h2 id="section-details">Section details</h2>
+          <div>
+            <label for="sectionTitle">Section name <span aria-hidden="true">*</span></label>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <input
+                id="sectionTitle"
+                matInput
+                formControlName="sectionTitle"
+                maxlength="120"
+                required
+              />
+              <mat-error>Enter a section name of 1–120 characters.</mat-error>
+            </mat-form-field>
+          </div>
+          <div>
+            <label for="sectionDescription">Section description</label>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <textarea
+                id="sectionDescription"
+                matInput
+                formControlName="sectionDescription"
+                rows="4"
+              ></textarea>
+            </mat-form-field>
+          </div>
+          <div class="artwork">
+            <h2>Artwork</h2>
+            <p>
+              Choose an asset or enter an image URL or Devicon class. Leave blank for
+              default artwork.
+            </p>
+          </div>
+          @for (slot of artwork; track slot.field) {
+            <div>
+              <label [for]="slot.field">{{ slot.label }} image or Devicon</label>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <input matInput [id]="slot.field" [formControlName]="slot.field" />
+                <ngx-document-image-picker-button
+                  matSuffix
+                  [label]="'Choose ' + slot.name + ' image'"
+                  [disabled]="locked"
+                  (imageSelected)="imageSelected.emit({ field: slot.field, url: $event })"
+                />
+              </mat-form-field>
+            </div>
           }
-        }
-        <mat-form-field
-          class="section-form__field"
-          appearance="outline"
-        >
-          <mat-label>Menu image or Devicon</mat-label>
-          <input matInput formControlName="menuSvgPath" />
-          <ngx-document-image-picker-button
-            matSuffix
-            label="Choose menu image"
-            [disabled]="
-              saving() || created() || (editing() && !sectionLoaded())
-            "
-            (imageSelected)="
-              imageSelected.emit({
-                field: 'menuSvgPath',
-                url: $event,
-              })
-            "
-          />
-          <mat-hint
-            >Image URL/path or Devicon classes, e.g.
-            devicon-angular-plain colored. Leave blank for default
-            artwork.</mat-hint
-          >
-        </mat-form-field>
-        @if (form().controls.headerSvgPath.value) {
-          @if (form().controls.headerSvgPath.value | isDevicon) {
-            <ngx-menu-devicon
-              class="section-form__icon-preview section-form__header-icon-preview"
-              role="img"
-              aria-label="Section header image preview"
-              [icon]="form().controls.headerSvgPath.value"
-              [large]="true"
-            />
-          } @else {
-            <img
-              class="section-form__image-preview section-form__header-image-preview"
-              [src]="form().controls.headerSvgPath.value"
-              alt="Sections header image preview"
-            />
+        </fieldset>
+        <div class="review">
+          <section class="surface preview" aria-labelledby="preview-heading">
+            <h2 id="preview-heading">Live preview</h2>
+            @for (slot of artwork; track slot.field) {
+              <h3>{{ slot.preview }}</h3>
+              <div [class]="slot.name">
+                @let path = preview()?.[slot.field]?.trim();
+                @if (path) {
+                  @if (path | isDevicon) {
+                    <ngx-menu-devicon
+                      [class]="'section-form__' + slot.name + '-icon-preview'"
+                      role="img"
+                      [attr.aria-label]="'Section ' + slot.name + ' image preview'"
+                      [icon]="path"
+                      [large]="true"
+                    />
+                  } @else {
+                    <img
+                      class="section-form__image-preview"
+                      [class]="'section-form__' + slot.name + '-image-preview'"
+                      [src]="path"
+                      [alt]="'Section ' + slot.name + ' image preview'"
+                    />
+                  }
+                } @else {
+                  <mat-icon>image</mat-icon>
+                }
+                <strong>{{ preview()?.sectionTitle?.trim() || 'Section name' }}</strong>
+                @if (slot.name === 'header') {
+                  <p>
+                    {{ preview()?.sectionDescription?.trim() || 'Section description' }}
+                  </p>
+                }
+              </div>
+            }
+          </section>
+          @if (error()) {
+            <p class="section-form__error" role="alert">{{ error() }}</p>
+            @if (editing() && !sectionLoaded() && !loadingSection()) {
+              <button
+                mat-flat-button
+                ngxButton
+                surface="outline"
+                type="button"
+                (click)="retrySection.emit()"
+              >
+                Retry loading section
+              </button>
+            }
           }
+          <div class="section-form__form-actions">
+            <button
+              mat-flat-button
+              ngxButton
+              type="submit"
+              [disabled]="form().invalid || locked"
+            >
+              {{
+                editing()
+                  ? saving()
+                    ? 'Saving…'
+                    : 'Save changes'
+                  : saving()
+                    ? 'Creating…'
+                    : 'Create section'
+              }}
+            </button>
+            <button
+              mat-flat-button
+              ngxButton
+              surface="outline"
+              type="button"
+              (click)="returnToSections.emit()"
+              [disabled]="saving()"
+            >
+              {{ created() ? 'Back to sections' : 'Cancel' }}
+            </button>
+          </div>
+        </div>
+      </form>
+    </main>
+  `,
+  styles: [
+    authoringActions,
+    sectionPage,
+    `
+      main {
+        max-width: 1216px;
+      }
+      .section-form__body {
+        display: grid;
+        align-items: start;
+        grid-template-columns: minmax(0, 1.84fr) minmax(0, 1fr);
+        gap: 28px;
+      }
+      .section-form__fields {
+        --inset: clamp(18px, 2.5vw, 32px);
+        padding: var(--inset);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 28px;
+      }
+      h2 {
+        font: 600 1.3125rem/1.3 var(--ngx-font-body);
+        margin: 0;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 10px;
+      }
+      mat-form-field {
+        width: 100%;
+        min-width: 0;
+        --mat-form-field-container-height: 54px;
+        --mat-form-field-container-vertical-padding: 15px;
+      }
+      .artwork {
+        border-top: 1px solid var(--ngx-color-border);
+        margin-inline: calc(-1 * var(--inset));
+        padding: var(--inset) var(--inset) 0;
+      }
+      p {
+        margin: 0;
+        line-height: 1.5;
+        color: var(--ngx-color-muted);
+      }
+      .artwork p {
+        margin-top: 8px;
+      }
+      .section-form__error {
+        color: var(--ngx-color-error);
+      }
+      .review,
+      .section-form__form-actions {
+        display: grid;
+        gap: 20px;
+        overflow-wrap: anywhere;
+      }
+      .preview {
+        padding: clamp(18px, 2vw, 24px);
+      }
+      h3 {
+        margin: 32px 0 12px;
+        font: 500 0.8125rem/1.4 var(--ngx-font-mono);
+        text-transform: uppercase;
+      }
+      .menu,
+      .header {
+        --devicon-size: 28px;
+        display: grid;
+        grid-template-columns: var(--devicon-size) minmax(0, 1fr);
+        align-items: center;
+        gap: 16px;
+        padding: 16px;
+        background: var(--ngx-color-surface-low);
+        border-radius: var(--ngx-radius, 8px);
+      }
+      .header {
+        --devicon-size: 38px;
+        padding: 24px 20px;
+        background: var(--ngx-color-tint, var(--ngx-color-surface-low));
+      }
+      .header strong {
+        font: 400 1.45rem/1.3 var(--ngx-font-heading);
+      }
+      .header p {
+        grid-column: 1/-1;
+      }
+      img,
+      ngx-menu-devicon {
+        width: var(--devicon-size);
+        height: var(--devicon-size);
+        object-fit: contain;
+      }
+      @media (max-width: 850px) {
+        .section-form__body {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 20px;
         }
-        <mat-form-field
-          class="section-form__field"
-          appearance="outline"
-        >
-          <mat-label>Header image or Devicon</mat-label>
-          <input matInput formControlName="headerSvgPath" />
-          <ngx-document-image-picker-button
-            matSuffix
-            label="Choose header image"
-            [disabled]="
-              saving() || created() || (editing() && !sectionLoaded())
-            "
-            (imageSelected)="
-              imageSelected.emit({
-                field: 'headerSvgPath',
-                url: $event,
-              })
-            "
-          />
-          <mat-hint
-            >Image URL/path or Devicon classes. Used in the section
-            catalog and header.</mat-hint
-          >
-        </mat-form-field>
-      </fieldset>
-      @if (error()) {
-        <p class="section-form__error" role="alert">{{ error() }}</p>
-        @if (editing() && !sectionLoaded() && !loadingSection()) {
-          <button
-            mat-flat-button ngxButton surface="outline"
-            type="button"
-            (click)="retrySection.emit()"
-          >
-            Retry loading section
-          </button>
+        .section-form__fields {
+          gap: 22px;
         }
       }
-      <div class="section-form__form-actions">
-        <button
-          mat-flat-button ngxButton surface="outline"
-          type="button"
-          (click)="returnToSections.emit()"
-          [disabled]="saving()"
-        >
-          {{ created() ? 'Back to Sections' : 'Cancel' }}
-        </button>
-        <button
-          mat-flat-button ngxButton surface="outline"
-          type="submit"
-          [disabled]="
-            form().invalid ||
-            saving() ||
-            created() ||
-            (editing() && !sectionLoaded())
-          "
-        >
-          {{
-            editing()
-              ? saving()
-                ? 'Saving…'
-                : 'Save changes'
-              : saving()
-                ? 'Creating…'
-                : 'Create'
-          }}
-        </button>
-      </div>
-    </form>
-    </ngx-document-panel></div></main>
-  `,
-  styles: [`
-    :host { display: block; min-width: 0; color: var(--ngx-color-text); background: var(--ngx-color-canvas); }
-    ngx-action-bar { --ngx-action-bar-top: 96px; }
-    .document-layout { padding: 1rem; }
-    .document-layout__workspace { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 1rem; }
-    @media (max-width: 720px) {
-      ngx-action-bar { --ngx-action-bar-top: 76px; gap: 4px; }
-      ngx-action-bar a, ngx-action-bar button { min-width: 0; padding-inline: 8px; font-size: 0.7rem; }
-      .document-layout { padding: 0.5rem; }
-    }
-    .section-form__body, .section-form__fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; border: 0; padding: 0; margin: 0; min-width: 0; }
-    .section-form__field { width: 100%; min-width: 0; }
-    .section-form__error { color: var(--ngx-color-error); }
-    .section-form__form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-    .section-form__image-preview { max-width: 160px; max-height: 100px; object-fit: contain; }
-    .section-form__icon-preview { --devicon-size: 40px; }
-
-  `],
-
+    `,
+  ],
 })
 export class SectionFormComponent {
   readonly editing = input(false);
@@ -254,6 +305,15 @@ export class SectionFormComponent {
   readonly sectionLoaded = input(false);
   readonly created = input(false);
   readonly form = input.required<FormGroup<SectionForm>>();
+  readonly artwork = [
+    { field: 'menuSvgPath', name: 'menu', label: 'Menu', preview: 'Menu' },
+    { field: 'headerSvgPath', name: 'header', label: 'Header', preview: 'Section header' },
+  ] as const;
+  readonly preview = toSignal(
+    toObservable(this.form).pipe(
+      switchMap((form) => form.valueChanges.pipe(startWith(form.getRawValue())))
+    )
+  );
   readonly create = output<void>();
   readonly retrySection = output<void>();
   readonly returnToSections = output<void>();

@@ -15,3 +15,9 @@ Preserve existing public boundaries and separate local results from live integra
 - [x] Compare the authenticated beta catalog and authoring views to Figma.
 - [x] Apply the presentation changes and cover the changed behavior.
 - [x] Run the deployment build, source layout check and regression suite.
+
+## Section management · 2026-12-23
+
+- [x] Review beta and design desktop and mobile states for all four theme variants.
+- [x] Migrate the management list and shared form, including return navigation.
+- [x] Verify filtering, preview updates, navigation and regression coverage. Check the production build.

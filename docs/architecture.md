@@ -40,7 +40,7 @@ reuses the same configuration.
 
 Routes are relative to the shell mount point:
 
-- Empty path: userAuthenticatedGuard, fetchSections resolver and first available workshop library. Use ?manage=1 for section management. An empty catalog opens section management.
+- Empty path: userAuthenticatedGuard, fetchSections resolver and first available workshop library. Use ?manage=1 for the searchable section catalog. Back, Cancel and successful section saves return there. An empty catalog opens section management.
 - create-section: dedicated section authoring page, matched before :section.
 - edit-section/:sectionId: the same authoring page, loading via GET and saving
   through PATCH /navigation/section/{id}; matched before :section.

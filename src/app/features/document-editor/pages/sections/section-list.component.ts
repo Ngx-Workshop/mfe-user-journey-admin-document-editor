@@ -1,11 +1,15 @@
-import { take } from 'rxjs';
-import { NgxActionBar } from '@tmdjr/ngx-workshop-design-system';
-import { DocumentPanelComponent } from '../../components/document-panel.component';
-import { DocumentViewportDirective } from '../../components/document-viewport.directive';
-import { ChangeDetectionStrategy } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NgxButton } from '@tmdjr/ngx-workshop-design-system';
-import { AsyncPipe } from '@angular/common';
-import { Component, input, inject } from '@angular/core';
+import { authoringActions } from '../../components/authoring-actions';
+import { sectionPage } from './section-page';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -22,17 +26,7 @@ import { SectionCardComponent } from './section-card.component';
   host: { class: 'ngx-design-system ngx-document-design' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'ngx-section-list',
-  imports: [
-    NgxActionBar,
-    DocumentPanelComponent,
-    DocumentViewportDirective,
-    NgxButton,
-    AsyncPipe,
-    RouterLink,
-    MatIconModule,
-    MatButtonModule,
-    SectionCardComponent,
-  ],
+  imports: [NgxButton, RouterLink, MatIconModule, MatButtonModule, SectionCardComponent],
   template: `
     @if (compact()) {
       <nav class="sections" aria-label="Sections">
@@ -46,7 +40,7 @@ import { SectionCardComponent } from './section-card.component';
             ><mat-icon>more_horiz</mat-icon></a
           >
         </h2>
-        @for (section of sections$ | async; track section._id) {
+        @for (section of sections(); track section._id) {
           <ngx-section-card
             [section]="section"
             [compact]="true"
@@ -55,44 +49,65 @@ import { SectionCardComponent } from './section-card.component';
             (deleteSection)="deleteSection($event)"
           />
         }
-        <a mat-button routerLink="../../create-section"><mat-icon>add</mat-icon>New section</a>
+        <a mat-button routerLink="../../create-section"
+          ><mat-icon>add</mat-icon>New section</a
+        >
       </nav>
     } @else {
-      <ngx-action-bar heading="Workshop sections"
-        ><a
-          mat-flat-button
-          ngxButton
-          surface="outline"
-          shape="chevron"
-          routerLink="create-section"
-          ><mat-icon>add</mat-icon>Create Section</a
-        ></ngx-action-bar
-      >
-      <main class="document-layout">
-        <div class="document-layout__workspace" ngxDocumentViewport>
-          <ngx-document-panel
-            heading="Sections"
-            eyebrow="DOCUMENTS / CATALOGUE"
-            background="grid"
-          >
-            @for (section of sections$ | async; track section._id) {
-              <ngx-section-card [section]="section" (deleteSection)="deleteSection($event)" />
-            } @empty {
-              <p>No sections yet. Create a section to start organizing workshops.</p>
-            }
-          </ngx-document-panel>
-        </div>
+      <main>
+        @if (sections()[0]; as first) {
+          <a class="back" mat-button [routerLink]="[first._id, 'workshop-list']">
+            <mat-icon>arrow_back</mat-icon>Workshop library
+          </a>
+        }
+        <header>
+          <h1>Workshop sections</h1>
+          <a mat-flat-button ngxButton routerLink="create-section">
+            <mat-icon>add</mat-icon>New section
+          </a>
+        </header>
+        <section class="surface" aria-label="Section catalog">
+          <div class="toolbar">
+            <h2 aria-live="polite">
+              @if (search().trim()) {
+                {{ matches().length }} of
+              }
+              {{ sections().length }} {{ sections().length === 1 ? 'section' : 'sections' }}
+            </h2>
+            <label>
+              <mat-icon>search</mat-icon>
+              <input
+                type="search"
+                placeholder="Search sections"
+                aria-label="Search sections"
+                #query
+                [value]="search()"
+                (input)="search.set(query.value)"
+              />
+            </label>
+          </div>
+          @for (section of matches(); track section._id) {
+            <ngx-section-card [section]="section" (deleteSection)="deleteSection($event)" />
+          } @empty {
+            <div class="empty">
+              @if (sections().length) {
+                <p>No matching sections.</p>
+                <button mat-button type="button" (click)="search.set(''); query.focus()">
+                  Clear search
+                </button>
+              } @else {
+                <p>No sections yet. Create a section to start organizing workshops.</p>
+              }
+            </div>
+          }
+        </section>
       </main>
     }
   `,
   styles: [
+    authoringActions,
+    sectionPage,
     `
-      :host {
-        display: block;
-        min-width: 0;
-        color: var(--ngx-color-text);
-        background: var(--ngx-color-canvas);
-      }
       .sections {
         padding: 14px;
         border: var(--ngx-rule-width, 1px) solid var(--ngx-color-border);
@@ -138,32 +153,68 @@ import { SectionCardComponent } from './section-card.component';
           margin: 0;
         }
       }
-      ngx-action-bar {
-        --ngx-action-bar-top: 96px;
+
+      header a {
+        min-width: 204px;
       }
-      .document-layout {
-        padding: 1rem;
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 20px 28px;
       }
-      .document-layout__workspace {
-        min-height: 0;
-        display: grid;
-        grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: minmax(0, 1fr);
-        gap: 1rem;
+      .toolbar h2 {
+        margin: 0;
+        font: 400 1.5rem/1.25 var(--ngx-font-heading);
       }
-      @media (max-width: 720px) {
-        ngx-action-bar {
-          --ngx-action-bar-top: 76px;
-          gap: 4px;
+      label {
+        box-sizing: border-box;
+        width: min(368px, 100%);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 50px;
+        padding: 0 14px;
+        border: 1px solid var(--ngx-color-outline);
+        border-radius: var(--ngx-radius, 8px);
+        color: var(--ngx-color-muted);
+      }
+      label:focus-within {
+        outline: 2px solid var(--section-link);
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        padding: 10px 0;
+        color: var(--ngx-color-text);
+        font: inherit;
+        outline: none;
+      }
+      input::placeholder {
+        color: var(--ngx-color-muted);
+      }
+      main ngx-section-card,
+      .empty {
+        border-top: 1px solid var(--ngx-color-border);
+      }
+      .empty {
+        padding: 24px;
+        text-align: center;
+      }
+      @media (max-width: 660px) {
+        header a {
+          min-width: 178px;
         }
-        ngx-action-bar a,
-        ngx-action-bar button {
-          min-width: 0;
-          padding-inline: 8px;
-          font-size: 0.7rem;
+        .toolbar {
+          flex-direction: column;
+          align-items: start;
+          padding: 18px;
         }
-        .document-layout {
-          padding: 0.5rem;
+        label {
+          width: 100%;
         }
       }
     `,
@@ -180,15 +231,26 @@ export class SectionListComponent {
   ngOnInit() {
     if (this.compact() || this.route.snapshot.queryParamMap.has('manage')) return;
     if (!this.route.parent?.snapshot.data['sections']) return;
-    this.sections$.pipe(take(1)).subscribe(([first]) => {
-      if (first)
-        void this.router.navigate([first._id, 'workshop-list'], {
-          relativeTo: this.route,
-          replaceUrl: true,
-        });
-    });
+    const first = this.sections()[0];
+    if (first)
+      void this.router.navigate([first._id, 'workshop-list'], {
+        relativeTo: this.route,
+        replaceUrl: true,
+      });
   }
-  readonly sections$ = inject(NavigationService).getSections();
+  readonly sections = toSignal(inject(NavigationService).getSections(), {
+    requireSync: true,
+  });
+  readonly search = signal('');
+  readonly matches = computed(() => {
+    const term = this.search().trim().toLowerCase();
+    if (!term) return this.sections();
+    return this.sections().filter(
+      (section) =>
+        section.sectionTitle.toLowerCase().includes(term) ||
+        section.sectionDescription?.toLowerCase().includes(term)
+    );
+  });
   private readonly dialogs = inject(MatDialog);
 
   deleteSection(section: SectionDto): void {

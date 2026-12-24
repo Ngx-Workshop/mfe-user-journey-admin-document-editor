@@ -19,3 +19,9 @@ Use the authorized catalog for counts and resume position. Keep deletion behind 
 The production build and layout check passed. Tests ran with Angular AOT and Jasmine in JSDOM because local browser serving was unavailable. 157 of 160 Jasmine checks passed, including section switching and row actions. The same section focus, dialog focus and DataTransfer checks also failed on the unmodified baseline. The production build keeps script and style optimization and loads fonts through the existing stylesheet links, matching the other authoring remotes.
 
 The shared header owns the 72px navigation bar and active menu. The admin shell resets scroll between authoring paths. Service contracts are unchanged.
+
+## Section management · 2026-12-23
+
+The [section catalog](https://www.figma.com/design/v0kXPnSMndXtWj4t5h24c0/NGX-Workshop?node-id=122-1789) and [section form](https://www.figma.com/design/v0kXPnSMndXtWj4t5h24c0/NGX-Workshop?node-id=122-2014) have desktop and mobile designs in Academy and Rewind, light and dark. Use the explicit management query when returning from the form. The ordinary entry route continues to open the first available workshop library.
+
+The layout check, application and spec type checks and production build passed. The default local test builder aborted in esbuild. Angular AOT compilation and a standalone Jasmine run in Chrome passed all 162 specs. HTTP mocks cover saves and deletion.

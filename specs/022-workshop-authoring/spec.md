@@ -16,3 +16,7 @@ Use Angular standalone views, Material, typed requests and route tests. Retain c
 [Document Editor](https://www.figma.com/design/v0kXPnSMndXtWj4t5h24c0/NGX-Workshop?node-id=78-39270)
 
 The active section had no count, the resume card omitted the page position and row thumbnails crowded long titles. Delete sat next to Edit. The form lacked a destination picker and buried the asset picker in a field. The lesson bar and outline used different offsets from the admin header.
+
+## Section management · 2026-12-23
+
+The explicit section catalog and the shared create/edit form follow Admin - Document Editor in Academy and Rewind, light and dark. Search matches names and descriptions. Row actions remain visible and separate from workshop links. Preview both artwork slots while editing. Use page scrolling and stack content on narrow screens. Back, Cancel and successful submissions return to the management catalog.

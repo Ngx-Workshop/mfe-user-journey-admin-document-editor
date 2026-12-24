@@ -10,3 +10,7 @@ Preserve auth, route exposures and block identifiers. Use typed view models and 
 ## Beta UI review · 2026-12-22
 
 Use the authorized catalog for counts and resume position. Keep deletion behind a labelled menu with the existing name confirmation. Preserve draft fields when changing section on creation, keep the section fixed on edit and group thumbnail and form actions. Align the lesson bar, numbering and outline to the 72px admin header.
+
+## Section management · 2026-12-23
+
+Use the resolved section collection for local filtering. Retain the compact navigator and default library redirect. Replace the fixed viewport on the two management screens with themed surfaces and responsive grids. Bind the preview to form changes including asset selection. Preserve the existing API, validation and deletion safeguards.

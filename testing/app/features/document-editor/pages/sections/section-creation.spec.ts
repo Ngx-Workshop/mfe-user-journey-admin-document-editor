@@ -114,7 +114,75 @@ describe('Section authoring', () => {
     return component;
   }
 
-  it('shows a separately labelled edit icon on keyboard focus and opens the edit route', async () => {
+  it('filters the management list by title or description and clears an empty result', async () => {
+    navigation.addSection(section);
+    navigation.addSection({
+      ...section,
+      _id: 'angular',
+      sectionTitle: 'Angular',
+      sectionDescription: 'Components and signals',
+    });
+    await harness.navigateByUrl(
+      '/document-editor?manage=1',
+      SectionListComponent
+    );
+    const page = harness.routeNativeElement!;
+    const input = page.querySelector<HTMLInputElement>(
+      'input[type="search"]'
+    )!;
+    const filter = async (term: string) => {
+      input.value = term;
+      input.dispatchEvent(new Event('input'));
+      await harness.fixture.whenStable();
+      return Array.from(
+        page.querySelectorAll('.section-card__title'),
+        (n) => n.textContent?.trim()
+      );
+    };
+    expect(await filter('  TYPESCRIPT ')).toEqual(['TypeScript']);
+    expect(await filter('Signals')).toEqual(['Angular']);
+    expect(await filter('none')).toEqual([]);
+    expect(page.textContent).toContain('No matching sections');
+    page.querySelector<HTMLButtonElement>('.empty button')!.click();
+    await harness.fixture.whenStable();
+    expect(input.value).toBe('');
+    expect(page.querySelectorAll('.section-card')).toHaveSize(2);
+    expect(page.querySelector('ngx-document-panel')).toBeNull();
+  });
+
+  it('updates both previews as the user types and returns to management without saving', async () => {
+    await openPage();
+    const page = harness.routeNativeElement!;
+    for (const [selector, value] of [
+      ['#sectionTitle', 'Signals'],
+      ['#sectionDescription', 'Build a computed value'],
+    ]) {
+      const field = page.querySelector<HTMLInputElement>(selector)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    }
+    await harness.fixture.whenStable();
+    expect(
+      page.querySelector('.preview .menu')?.textContent
+    ).toContain('Signals');
+    expect(
+      page.querySelector('.preview .header')?.textContent
+    ).toContain('Signals');
+    expect(
+      page.querySelector('.preview .header')?.textContent
+    ).toContain('Build a computed value');
+    expect(
+      page
+        .querySelector('button[type="submit"]')
+        ?.hasAttribute('disabled')
+    ).toBeFalse();
+    page.querySelector<HTMLButtonElement>('button.back')!.click();
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/document-editor?manage=1');
+    http.expectNone(endpoint);
+  });
+
+  it('keeps a separately labelled edit icon visible and opens the edit route', async () => {
     navigation.addSection({ ...section, headerSvgPath: imageUrl });
     await harness.fixture.whenStable();
     const card = harness.routeNativeElement?.querySelector(
@@ -135,10 +203,7 @@ describe('Section authoring', () => {
       `/document-editor/edit-section/${section._id}`
     );
     expect(edit.querySelector('mat-icon')?.textContent).toBe('edit');
-    actions.style.transition = 'none';
-    expect(getComputedStyle(actions).opacity).toBe(
-      matchMedia('(hover: none)').matches ? '1' : '0'
-    );
+    expect(getComputedStyle(actions).opacity).toBe('1');
     workshopLink.focus();
     await harness.fixture.whenStable();
     expect(getComputedStyle(actions).opacity).toBe('1');
@@ -155,7 +220,7 @@ describe('Section authoring', () => {
       harness.routeNativeElement
         ?.querySelector('h1')
         ?.textContent?.trim()
-    ).toBe('Edit Section');
+    ).toBe('Edit section');
     http.expectNone(
       (r) => r.url === '/api/documents/navigation/workshops'
     );
@@ -204,7 +269,7 @@ describe('Section authoring', () => {
     expect(request.request.body).toEqual(values);
     request.flush({ ...section, ...values });
     await harness.fixture.whenStable();
-    expect(router.url).toBe('/document-editor');
+    expect(router.url).toBe('/document-editor?manage=1');
     expect(
       harness.routeNativeElement?.querySelectorAll('.section-card')
         .length
@@ -234,7 +299,7 @@ describe('Section authoring', () => {
   it('uses a multiline description control and no numeric summary input', async () => {
     const component = await openPage();
     const description = harness.routeNativeElement?.querySelector(
-      'textarea[formControlName="sectionDescription"]'
+      'textarea#sectionDescription'
     ) as HTMLTextAreaElement;
     expect(description).not.toBeNull();
     expect(description.rows).toBe(4);
@@ -318,7 +383,7 @@ describe('Section authoring', () => {
       headerSvgPath: imageUrl,
     });
     await harness.fixture.whenStable();
-    expect(router.url).toBe('/document-editor');
+    expect(router.url).toBe('/document-editor?manage=1');
   });
 
   it('reports missing sections and retries the read instead of creating a replacement', async () => {
@@ -352,7 +417,7 @@ describe('Section authoring', () => {
     expect(component.error()).toBe('');
     component.returnToSections();
     await harness.fixture.whenStable();
-    expect(router.url).toBe('/document-editor');
+    expect(router.url).toBe('/document-editor?manage=1');
     http.expectNone((r) => r.method === 'PATCH');
   });
 
@@ -375,7 +440,7 @@ describe('Section authoring', () => {
     }
     component.returnToSections();
     await harness.fixture.whenStable();
-    expect(router.url).toBe('/document-editor');
+    expect(router.url).toBe('/document-editor?manage=1');
     expect(
       harness.routeNativeElement?.querySelectorAll('.section-card')
         .length
@@ -416,7 +481,7 @@ describe('Section authoring', () => {
 
   it('opens creation from the catalog link instead of a modal', async () => {
     const link = harness.routeNativeElement?.querySelector(
-      'ngx-action-bar a'
+      'a[href$="/create-section"]'
     ) as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe(
       '/document-editor/create-section'
@@ -429,7 +494,7 @@ describe('Section authoring', () => {
       harness.routeNativeElement
         ?.querySelector('h1')
         ?.textContent?.trim()
-    ).toBe('Create Section');
+    ).toBe('New section');
     expect(document.querySelector('mat-dialog-container')).toBeNull();
   });
 
@@ -443,7 +508,7 @@ describe('Section authoring', () => {
     };
     for (const [name, value] of Object.entries(values)) {
       const input = harness.routeNativeElement?.querySelector(
-        `[formControlName="${name}"]`
+        `#${name}`
       ) as HTMLInputElement | HTMLTextAreaElement;
       input.value = String(value);
       input.dispatchEvent(new Event('input'));
@@ -477,7 +542,7 @@ describe('Section authoring', () => {
     });
     request.flush({ ...section, headerSvgPath: imageUrl });
     await harness.fixture.whenStable();
-    expect(router.url).toBe('/document-editor');
+    expect(router.url).toBe('/document-editor?manage=1');
     const link = harness.routeNativeElement?.querySelector(
       'a.section-card__link'
     ) as HTMLAnchorElement;
@@ -565,7 +630,7 @@ describe('Section authoring', () => {
       .expectOne(endpoint)
       .flush({ ...section, headerSvgPath: imageUrl });
     await harness.fixture.whenStable();
-    expect(router.url).toBe('/document-editor');
+    expect(router.url).toBe('/document-editor?manage=1');
   });
 
   it('explains permission denial without adding a section', async () => {
@@ -597,7 +662,7 @@ describe('Section authoring', () => {
     ).click();
     await harness.fixture.whenStable();
     http.expectNone(endpoint);
-    expect(router.url).toBe('/document-editor');
+    expect(router.url).toBe('/document-editor?manage=1');
   });
 
   it('shows navigation failure after creation without allowing a duplicate POST', async () => {
@@ -848,7 +913,7 @@ describe('Section authoring', () => {
         section.sectionTitle
       );
       const headerInput = harness.routeNativeElement?.querySelector(
-        '[formControlName="headerSvgPath"]'
+        '#headerSvgPath'
       ) as HTMLInputElement;
       headerInput.value = ' devicon-angular-plain colored ';
       headerInput.dispatchEvent(new Event('input'));
